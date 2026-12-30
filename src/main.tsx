@@ -40,6 +40,7 @@ import {
   editSession,
   existingRequest,
   recoveryTargets,
+  closeAllPlayers,
   closeForRecovery,
   sameWindows,
   parsePlace,
@@ -67,6 +68,7 @@ type Prompt = {
   title: string;
   body?: ReactNode;
   action: string;
+  busyAction?: string;
   danger?: boolean;
   preview?: (form: FormData) => Promise<void>;
   fields?: {
@@ -179,7 +181,7 @@ function Modal({ prompt, close }: { prompt: Prompt; close: () => void }) {
             disabled={busy}
             className={prompt.danger ? "danger" : "primary"}
           >
-            {prompt.action}
+            {busy && prompt.busyAction ? prompt.busyAction : prompt.action}
           </button>
         </footer>
       </form>
@@ -546,6 +548,41 @@ function App() {
         submit: begin,
       });
   }
+  function closeAll() {
+    if (!rows.length || remaining || scanError) return;
+    const count = rows.length;
+    ask({
+      title:
+        count === 1
+          ? "Close Roblox?"
+          : "Close all " + count + " Roblox windows?",
+      body: "This disconnects your games, including minimized sessions. LuneStack stays open.",
+      action: count === 1 ? "Close window" : "Close " + count + " windows",
+      busyAction: "Closing…",
+      danger: true,
+      submit: async () => {
+        try {
+          const left = await closeAllPlayers(
+            rows,
+            ({ pid, window }) =>
+              invoke("control", { pid, window, action: "close" }),
+            async () => (await invoke<Snapshot>("snapshot")).players,
+          );
+          notify(
+            left
+              ? left +
+                  (left === 1 ? " window is" : " windows are") +
+                  " still open. Check Roblox."
+              : "Closed " +
+                  count +
+                  (count === 1 ? " Roblox window." : " Roblox windows."),
+          );
+        } finally {
+          await refresh();
+        }
+      },
+    });
+  }
   function recover() {
     if (remaining) return;
     const resolve = (form: FormData) => {
@@ -877,7 +914,7 @@ function App() {
               <button onClick={stopQueue}>Cancel queue</button>
             </div>
           )}
-          <header>
+          <header className={page === 0 ? "sessions-header" : undefined}>
             <div>
               <h1>{pages[page].name}</h1>
               <p>
@@ -931,6 +968,13 @@ function App() {
                 >
                   <Grid2X2 />
                   Tile all
+                </button>
+                <button
+                  className="close-all"
+                  disabled={!rows.length || !!remaining || !!scanError}
+                  onClick={closeAll}
+                >
+                  <X /> Close all
                 </button>
               </div>
             ) : (

@@ -127,6 +127,13 @@ try {
     await click("Save");
   }
   await shot("dashboard");
+  await page.setViewportSize({ width: 760, height: 540 });
+  await shot("sessions-compact");
+  await page.setViewportSize({ width: 1120, height: 760 });
+  await click("Close all");
+  await button("Close 4 windows").waitFor();
+  await click("Cancel");
+  assert.deepEqual(await page.evaluate(() => window.closedPlayers), []);
   await click("Edit nickname");
   await page.getByLabel("Recovery profile").selectOption("3");
   await click("Save");
@@ -262,7 +269,21 @@ try {
     play: true,
   });
   assert.equal(await automatic.isDisabled(), true);
+  await page
+    .getByRole("button", { name: /Sessions/ })
+    .first()
+    .click();
+  assert.equal(await button("Close all").isDisabled(), true);
   await click("Cancel queue");
+  await page.getByRole("button", { name: /Sessions 5/ }).waitFor();
+  await click("Close all");
+  await click("Close 5 windows");
+  await page.getByText("No open sessions").waitFor();
+  assert.deepEqual(
+    await page.evaluate(() => window.closedPlayers),
+    [14160, 15280, 16400, 17520, 30001],
+  );
+  assert.equal(await button("Close all").isDisabled(), true);
   await page.reload();
   await page.evaluate(() => {
     const old = window.__TAURI_INTERNALS__.invoke;

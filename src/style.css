@@ -594,6 +594,24 @@ footer {
 .danger {
   background: #972e49;
 }
+.close-all:enabled {
+  color: #ffb8c3;
+  border-color: #ff839432;
+}
+.close-all:hover:enabled {
+  background: #972e493b;
+  border-color: #ff839477;
+}
+@media (max-width: 880px) {
+  .sessions-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .sessions-header .flex {
+    flex-wrap: wrap;
+  }
+}
 p[role="alert"] {
   color: #ffadb7;
 }
@@ -708,14 +726,6 @@ p[role="alert"] {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-@media (max-width: 940px) {
-  .recover span {
-    display: none;
-  }
-  .recover {
-    padding-inline: 9px;
-  }
 }
 
 .auto-open {

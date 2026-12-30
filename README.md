@@ -17,7 +17,9 @@ Extract the ZIP and run **LuneStack.exe**. Keep the DLL next to it.
 2. Add your accounts and sign in to Roblox once per profile.
 3. Save a game link, pick your accounts and click **Launch selected**.
 
-Use **Sessions** to rename, focus or tile your windows. If you get error 276, leave the disconnected game and use [Recover](docs/wiki/Troubleshooting.md) to relaunch with the right profile.
+Built-in profiles can [open Roblox automatically](docs/wiki/Launching-games.md#automatically-open-roblox). You can turn this off in **Games**.
+
+Use **Sessions** to rename, focus, tile or close all your windows. If you get error 276, leave the disconnected game and use [Recover](docs/wiki/Troubleshooting.md) to relaunch with the right profile.
 
 | Accounts | Games |
 | --- | --- |

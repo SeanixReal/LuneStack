@@ -15,7 +15,7 @@ flowchart LR
   A -->|One allowed player link| P
   A -->|Otherwise| W
   D -->|New player observed| R
-  D -->|Window controls| P
+  D -->|Window controls and confirmed close requests| P
   V[WebView2 runtime] -->|Renders bundled assets| R
   V -. Microsoft diagnostics possible .-> M[Microsoft services]
 ```
@@ -30,7 +30,8 @@ flowchart LR
 - Multi-instance mode holds two optional session-local mutexes. A dedicated owner thread acquires ROBLOX_singletonMutex and reserves the name ROBLOX_singletonEvent with a second mutex. Partial acquisition unwinds on that thread. Stopping signals the worker and waits for cleanup. Closing while active requires confirmation.
 - Each label has a random ID and a browser preference on line four. Older records default to Edge. The Edge path and per-label data folders come from Rust. Browser windows receive only fixed Roblox links constructed from validated inputs.
 - Built-in windows use separate WebView2 data directories. Their top-level navigation allows HTTPS on roblox.com and www.roblox.com plus Roblox protocol handoffs. New windows are denied. Remote views have no dashboard capabilities and the host rejects their app command invocations. Closing one does not stop multi-instance mode.
-- The [launch queue](wiki/Launching-games.md) takes a snapshot of the confirmed labels and place ID. Four observations of the same new process and window pair attach an in-memory record of the requesting profile. Repeated launches for that profile are blocked while the observed pair survives. **Recover** reuses a selected list of profile IDs. Closing linked players requires explicit confirmation. Rust checks the PID and window handle again before sending WM_CLOSE. Unlinked windows never receive close requests. The queue checks for changed windows between launches. It never drives native Reconnect. New player detection measures window changes only. It does not inspect Roblox login state or player memory.
+- The [launch queue](wiki/Launching-games.md) takes a snapshot of the confirmed labels and place ID. Four observations of the same new process and window pair attach an in-memory record of the requesting profile. Repeated launches for that profile are blocked while the observed pair survives. **Recover** reuses a selected list of profile IDs. It can only close linked players after confirmation. The queue checks for changed windows between launches. It never drives native Reconnect. New player detection measures window changes only. It does not inspect Roblox login state or player memory.
+- **Close all** checks the confirmed set of player windows against a new scan. It includes unlinked and minimized players. Rust rechecks the PID and window handle before every WM_CLOSE. After four seconds the dashboard retries surviving pairs once and reports any that remain open. It never terminates a process.
 - Network restrictions on the local dashboard do not apply to the online profiles or replace a firewall. WebView2 may contact Microsoft. LuneStack does not change Windows policies or firewall settings.
 
 ## Validation scope

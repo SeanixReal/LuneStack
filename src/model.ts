@@ -77,6 +77,28 @@ export function sameWindows(expected: Player[], actual: Player[]) {
   );
 }
 
+// Keep the confirmed set fixed. A player can return to Home on the first
+// WM_CLOSE. Retry surviving pairs once, without following replacement windows.
+export async function closeAllPlayers(
+  confirmed: Player[],
+  close: (player: Player) => Promise<void>,
+  poll: () => Promise<Player[]>,
+) {
+  if (!sameWindows(confirmed, await poll()))
+    throw Error("Windows changed. Cancel and review Sessions first.");
+  let pending = confirmed;
+  for (let attempt = 0; attempt < 2 && pending.length; attempt++) {
+    // A failed request for one player must not prevent closing the others.
+    await Promise.allSettled(pending.map((player) => close(player)));
+    for (let i = 0; i < 8 && pending.length; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const live = new Set((await poll()).map(key));
+      pending = pending.filter((p) => live.has(key(p)));
+    }
+  }
+  return pending.length;
+}
+
 // Only current-session launch links may be used. A nickname is never evidence.
 export function recoveryTargets(rows: Session[], list: Account[]) {
   const ids = new Set(list.map((a) => a.id));
