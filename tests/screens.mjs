@@ -101,8 +101,7 @@ try {
     await page.screenshot({ path: "docs/" + name + ".png" });
   };
   await button("Focus").waitFor();
-  await click("Local dashboard");
-  await click("Got it");
+  assert.equal(await page.locator(".privacy").count(), 0);
   for (const name of ["Blue Moon", "Main", "Skyline", "Spare"]) {
     await page
       .getByTitle("Edit nickname")
