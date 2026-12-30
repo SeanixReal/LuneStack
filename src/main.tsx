@@ -37,6 +37,7 @@ import {
   initials,
   reconcile,
   markRequest,
+  editSession,
   existingRequest,
   recoveryTargets,
   closeForRecovery,
@@ -450,7 +451,7 @@ function App() {
   function rename(s: Session) {
     ask({
       title: "Edit nickname",
-      body: "Leave blank to reset.",
+      body: "A recovery link won’t change who’s signed in.",
       action: "Save",
       fields: [
         {
@@ -460,15 +461,34 @@ function App() {
           value: s.alias,
           choices: accounts.map((a) => a.label),
         },
+        {
+          name: "link",
+          label: "Recovery profile",
+          optional: true,
+          value: s.requestedBy ?? "",
+          options: Object.fromEntries([
+            ["", "Unlinked"],
+            ...accounts
+              .filter(
+                (a) =>
+                  !rows.some(
+                    (other) =>
+                      key(other) !== key(s) && other.requestedBy === a.id,
+                  ),
+              )
+              .map((a) => [a.id, a.label]),
+          ]),
+        },
       ],
-      submit: (f) =>
+      submit: async (f) => {
+        const current = await invoke<Snapshot>("snapshot");
+        if (!current.players.some((p) => key(p) === key(s)))
+          throw Error("Window closed. Check Sessions.");
+        const id = String(f.get("link") || "") || undefined;
         setRows((prev) =>
-          prev.map((p) =>
-            key(p) === key(s)
-              ? { ...p, alias: String(f.get("alias")).trim() }
-              : p,
-          ),
-        ),
+          editSession(prev, s, String(f.get("alias")).trim(), id),
+        );
+      },
     });
   }
   function mode() {
@@ -681,7 +701,7 @@ function App() {
             pause(true);
             return;
           }
-          status("Requested via " + a.label + " · PID " + found.pid);
+          status("");
         }
       },
       progress,
@@ -930,16 +950,20 @@ function App() {
                             className="source"
                             title={
                               profile
-                                ? "Launch request only. Verify your username in Roblox."
-                                : undefined
+                                ? "Recovery profile only. Verify the username in Roblox."
+                                : "Use the pencil to link a recovery profile."
                             }
                           >
                             PID {s.pid}
-                            {profile ? " · via " + profile.label : ""}
+                            {profile
+                              ? (s.manualLink ? " · linked to " : " · via ") +
+                                profile.label
+                              : " · Unlinked"}
                           </small>
                         </div>
                         <button
                           className="icon"
+                          disabled={!!remaining}
                           title="Edit nickname"
                           onClick={() => rename(s)}
                         >

@@ -122,6 +122,14 @@ try {
     await click("Save");
   }
   await shot("dashboard");
+  await click("Edit nickname");
+  await page.getByLabel("Recovery profile").selectOption("3");
+  await click("Save");
+  await page.getByText(/linked to Spare/).waitFor();
+  await click("Edit nickname");
+  await page.getByLabel("Recovery profile").selectOption("");
+  await click("Save");
+  await page.getByText(/linked to Spare/).waitFor({ state: "hidden" });
   await click("Recover");
   await page.getByLabel("Recover Main", { exact: true }).check();
   await page.getByLabel("Saved game").selectOption("13000");
@@ -193,7 +201,8 @@ try {
     await page.evaluate(() => window.requests),
     ["0", "1"].map((id) => ({ id, game: "13000", play: true })),
   );
-  await page.getByText(/Requested via Main/).waitFor({ timeout: 10000 });
+  await button("Cancel queue").waitFor({ state: "hidden", timeout: 12000 });
+  assert.equal(await page.getByText(/Requested via Main/).count(), 0);
   await click("Launch selected");
   await click("Launch 2");
   await page.getByText(/already has an open player/).waitFor();

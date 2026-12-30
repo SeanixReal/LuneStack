@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import {
+  editSession,
   markRequest,
   recoveryTargets,
   closeForRecovery,
@@ -121,6 +122,18 @@ describe("Batch recovery", () => {
     requestedBy: accounts[i]?.id,
     alias: "Blue",
   }));
+  it("drops a profile when Roblox replaces a window until someone explicitly links it", () => {
+    const replaced = { ...players[0], window: 1234 };
+    const next = reconcile(rows, [replaced]);
+    expect(recoveryTargets(next, accounts)).toEqual([]);
+    const linked = editSession(next, replaced, "New session", accounts[2].id);
+    expect(recoveryTargets(linked, accounts)).toMatchObject([
+      { window: 1234, manualLink: true, requestedBy: accounts[2].id },
+    ]);
+    expect(
+      recoveryTargets(editSession(linked, replaced, "New session"), accounts),
+    ).toEqual([]);
+  });
   it("requests a normal close only for selected, linked windows", async () => {
     let current = players;
     const targets = recoveryTargets(rows, [accounts[0], accounts[2]]);

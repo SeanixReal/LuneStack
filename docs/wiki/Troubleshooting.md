@@ -15,6 +15,10 @@ If several security screens display the same username, don't assume they're sign
 
 The **via** label records which local profile requested a launch. It does not confirm the signed-in account. LuneStack blocks a second queued launch for that label while the associated window remains open. Manually opened players, windows already running when the dashboard started, and multiple labels signed into the same Roblox account cannot be matched reliably.
 
+## A window says Unlinked
+
+Roblox can replace a window after a reconnect. An old process ID cannot identify its replacement. Use **Focus** to check the player. Once you're sure, click the pencil on that card and choose **Recovery profile**. This is a temporary link for relaunching, and it does not change the Roblox login. Choose **Unlinked** to clear it. If the wrong window already has the profile, unlink that window first.
+
 ## Cannot reserve both locks
 
 Finish your game and exit Roblox normally. Closing a window can leave a process running briefly. Wait for it to finish and close other helpers before retrying. If you want to keep playing, leave multi-instance mode off.

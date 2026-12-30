@@ -12,6 +12,7 @@ export type Session = Player & {
   number: number;
   alias: string;
   requestedBy?: string;
+  manualLink?: boolean;
 };
 export type Snapshot = {
   players: Player[];
@@ -41,8 +42,22 @@ export function markRequest(
     ? rows
     : reconcile(rows, [...rows, player]);
   return updated.map((r) =>
-    key(r) === key(player) ? { ...r, requestedBy: accountId } : r,
+    key(r) === key(player)
+      ? { ...r, requestedBy: accountId, manualLink: false }
+      : r,
   );
+}
+export function editSession(
+  rows: Session[],
+  player: Player,
+  alias: string,
+  profileId?: string,
+) {
+  return rows.map((r) => {
+    if (key(r) !== key(player)) return r;
+    if (r.requestedBy === profileId) return { ...r, alias };
+    return { ...r, alias, requestedBy: profileId, manualLink: !!profileId };
+  });
 }
 export function existingRequest(
   rows: Session[],
