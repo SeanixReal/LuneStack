@@ -25,7 +25,7 @@ try {
         $nodes=$root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
         $names=$nodes | ForEach-Object {$_.Current.Name}
         if ('Retry' -in $names) { throw 'Dashboard reported a local IPC error.' }
-        if ('Tile all' -in $names -and 'Start' -in $names -and 'Recover' -in $names) {
+        if ('Tile all' -in $names -and 'Close all' -in $names -and 'Start' -in $names -and 'Recover' -in $names) {
             $ready=$true
             break
         }

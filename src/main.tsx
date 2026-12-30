@@ -40,6 +40,7 @@ import {
   editSession,
   existingRequest,
   recoveryTargets,
+  closeAllPlayers,
   closeForRecovery,
   sameWindows,
   parsePlace,
@@ -55,10 +56,19 @@ const pages = [
   { name: "Games", icon: Gamepad2 },
 ];
 const win = getCurrentWindow();
+const autoOpenKey = "automaticallyOpenRoblox";
+function savedAutoOpen() {
+  try {
+    return localStorage.getItem(autoOpenKey) !== "off";
+  } catch {
+    return false;
+  }
+}
 type Prompt = {
   title: string;
   body?: ReactNode;
   action: string;
+  busyAction?: string;
   danger?: boolean;
   preview?: (form: FormData) => Promise<void>;
   fields?: {
@@ -171,7 +181,7 @@ function Modal({ prompt, close }: { prompt: Prompt; close: () => void }) {
             disabled={busy}
             className={prompt.danger ? "danger" : "primary"}
           >
-            {prompt.action}
+            {busy && prompt.busyAction ? prompt.busyAction : prompt.action}
           </button>
         </footer>
       </form>
@@ -281,6 +291,8 @@ function App() {
   const [modal, ask] = useState<Prompt | null>(null),
     [remaining, setRemaining] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [autoOpen, setAutoOpen] = useState(savedAutoOpen);
+  const launchSequence = useRef(0);
   const [reviewing, review] = useState("");
   const pauseRef = useRef(false);
   const pause = (value: boolean) => {
@@ -536,6 +548,41 @@ function App() {
         submit: begin,
       });
   }
+  function closeAll() {
+    if (!rows.length || remaining || scanError) return;
+    const count = rows.length;
+    ask({
+      title:
+        count === 1
+          ? "Close Roblox?"
+          : "Close all " + count + " Roblox windows?",
+      body: "This disconnects your games, including minimized sessions. LuneStack stays open.",
+      action: count === 1 ? "Close window" : "Close " + count + " windows",
+      busyAction: "Closing…",
+      danger: true,
+      submit: async () => {
+        try {
+          const left = await closeAllPlayers(
+            rows,
+            ({ pid, window }) =>
+              invoke("control", { pid, window, action: "close" }),
+            async () => (await invoke<Snapshot>("snapshot")).players,
+          );
+          notify(
+            left
+              ? left +
+                  (left === 1 ? " window is" : " windows are") +
+                  " still open. Check Roblox."
+              : "Closed " +
+                  count +
+                  (count === 1 ? " Roblox window." : " Roblox windows."),
+          );
+        } finally {
+          await refresh();
+        }
+      },
+    });
+  }
   function recover() {
     if (remaining) return;
     const resolve = (form: FormData) => {
@@ -669,6 +716,7 @@ function App() {
       await refresh();
     }
     const abort = new AbortController();
+    let pendingOpen: number | undefined;
     const halt = startQueue(
       { accounts: list, game: destination.id },
       async (a, id) => {
@@ -683,16 +731,32 @@ function App() {
           throw Error("Players changed. Review Sessions before continuing.");
         if ((needsMode || snapshot.players.length) && !snapshot.active)
           throw Error("Multi-instance mode is off. Queue stopped.");
+        const automatic = a.embedded && autoOpen;
         status(
-          "Waiting for " + a.label + " · Check for an Open Roblox prompt.",
+          "Waiting for " +
+            a.label +
+            (automatic ? "" : " · Check for an Open Roblox prompt."),
         );
-        await invoke("open_account", { id: a.id, game: id, play: true });
-        const found = await waitForPlayer(
-          snapshot.players,
-          async () => (await invoke<Snapshot>("snapshot")).players,
-          abort.signal,
-          isPaused,
-        );
+        pendingOpen = automatic ? ++launchSequence.current : undefined;
+        let found;
+        try {
+          await invoke("open_account", {
+            id: a.id,
+            game: id,
+            play: true,
+            ...(pendingOpen && { autoOpenId: pendingOpen }),
+          });
+          if (abort.signal.aborted) return;
+          found = await waitForPlayer(
+            snapshot.players,
+            async () => (await invoke<Snapshot>("snapshot")).players,
+            abort.signal,
+            isPaused,
+          );
+        } finally {
+          if (pendingOpen) await invoke("end_auto_open", { id: pendingOpen });
+          pendingOpen = undefined;
+        }
         if (found && !abort.signal.aborted) {
           expected = [...snapshot.players, found];
           setRows((prev) => markRequest(prev, found, a.id));
@@ -711,6 +775,8 @@ function App() {
     cancel.current = () => {
       abort.abort();
       halt();
+      if (pendingOpen)
+        void invoke("end_auto_open", { id: pendingOpen }).catch(fail);
     };
   }
   const stopQueue = () => {
@@ -848,7 +914,7 @@ function App() {
               <button onClick={stopQueue}>Cancel queue</button>
             </div>
           )}
-          <header>
+          <header className={page === 0 ? "sessions-header" : undefined}>
             <div>
               <h1>{pages[page].name}</h1>
               <p>
@@ -903,6 +969,13 @@ function App() {
                   <Grid2X2 />
                   Tile all
                 </button>
+                <button
+                  className="close-all"
+                  disabled={!rows.length || !!remaining || !!scanError}
+                  onClick={closeAll}
+                >
+                  <X /> Close all
+                </button>
               </div>
             ) : (
               <button
@@ -915,6 +988,28 @@ function App() {
               </button>
             )}
           </header>
+          {page === 2 && (
+            <label className="auto-open">
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Automatically open Roblox"
+                checked={autoOpen}
+                disabled={!!remaining}
+                onChange={(event) => {
+                  const enabled = event.currentTarget.checked;
+                  try {
+                    localStorage.setItem(autoOpenKey, enabled ? "on" : "off");
+                    setAutoOpen(enabled);
+                  } catch {
+                    notify("Couldn't save the launch setting.");
+                  }
+                }}
+              />
+              Automatically open Roblox
+              <small>Built-in profiles only</small>
+            </label>
+          )}
           {page === 0 &&
             (!rows.length ? (
               empty(

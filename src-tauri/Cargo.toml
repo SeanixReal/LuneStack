@@ -1,6 +1,6 @@
 [package]
 name = "lunestack"
-version = "0.5.2"
+version = "0.5.3"
 edition = "2021"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -8,7 +8,9 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["custom-protocol"] }
 serde = {version="1",features=["derive"]}
 uuid = {version="1",features=["v4"]}
-windows-sys = { version="0.61", features=["Win32_Foundation","Win32_Graphics_Gdi","Win32_UI_WindowsAndMessaging","Win32_System_Threading","Win32_Security","Win32_System_Diagnostics_ToolHelp","Win32_Storage_FileSystem","Win32_System_Registry"] }
+webview2-com = "0.39.1"
+windows-core = "0.62"
+windows-sys = { version="0.61", features=["Win32_Foundation","Win32_Graphics_Gdi","Win32_UI_WindowsAndMessaging","Win32_UI_Shell","Win32_System_Threading","Win32_Security","Win32_System_Diagnostics_ToolHelp","Win32_Storage_FileSystem","Win32_System_Registry"] }
 [profile.release]
 opt-level = 1
 strip = true

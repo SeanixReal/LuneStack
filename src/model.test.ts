@@ -4,6 +4,7 @@ import {
   markRequest,
   recoveryTargets,
   closeForRecovery,
+  closeAllPlayers,
   existingRequest,
   filterAccounts,
   reconcile,
@@ -168,6 +169,49 @@ describe("Batch recovery", () => {
       await vi.runAllTimersAsync();
       await result;
       expect(close).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+describe("Close all", () => {
+  const a = { pid: 1, window: 10, minimized: true };
+  const b = { pid: 2, window: 20, minimized: false };
+  const replacement = { ...a, window: 11 };
+  it("rejects a changed window set before dispatch", async () => {
+    const close = vi.fn(async () => {});
+    await expect(
+      closeAllPlayers([a], close, async () => [replacement]),
+    ).rejects.toThrow("changed");
+    expect(close).not.toHaveBeenCalled();
+  });
+  it("retries only original survivors, including minimized players", async () => {
+    vi.useFakeTimers();
+    try {
+      const close = vi.fn(async (_player: typeof a) => {});
+      const result = closeAllPlayers([a, b], close, async () => {
+        if (!close.mock.calls.length) return [b, a];
+        return close.mock.calls.length === 2 ? [b, replacement] : [replacement];
+      });
+      await vi.runAllTimersAsync();
+      expect(await result).toBe(0);
+      expect(close.mock.calls).toEqual([[a], [b], [b]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("reports survivors after two normal close attempts and continues past failures", async () => {
+    vi.useFakeTimers();
+    try {
+      const close = vi.fn(async (p: typeof a) => {
+        if (p.pid === a.pid) throw Error("blocked");
+      });
+      const result = closeAllPlayers([a, b], close, async () =>
+        close.mock.calls.length ? [a] : [a, b],
+      );
+      await vi.runAllTimersAsync();
+      expect(await result).toBe(1);
+      expect(close.mock.calls).toEqual([[a], [b], [a]]);
     } finally {
       vi.useRealTimers();
     }

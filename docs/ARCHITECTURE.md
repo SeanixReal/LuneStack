@@ -10,14 +10,19 @@ flowchart LR
   E --> X[Separate Edge window]
   B --> W[Roblox website]
   X --> W
-  W -->|Launch request or Play| P[Roblox Player]
+  W -->|Browser prompt or Play| P[Roblox Player]
+  B -->|Confirmed game launch| A{Profile, origin and page match?}
+  A -->|One allowed player link| P
+  A -->|Otherwise| W
   D -->|New player observed| R
-  D -->|Window controls| P
+  D -->|Window controls and confirmed close requests| P
   V[WebView2 runtime] -->|Renders bundled assets| R
   V -. Microsoft diagnostics possible .-> M[Microsoft services]
 ```
 
 ## Trust boundaries
+
+- [Automatic opening](../src-tauri/src/auto_open.rs) applies to confirmed built-in launches only. Rust checks the requesting WebView2 profile, HTTPS origin, exact saved launch page and player link before handing it to the Windows protocol handler. A one-use request expires after 90 seconds and clears on cancellation or completion. The link may contain a temporary ticket. It stays in the native callback and is never logged, stored or passed to React. The dashboard saves the on/off choice locally. Edge and system policies are unchanged.
 
 - The React UI has a narrow window permission list. It has no filesystem, generic shell, HTTP or updater plugin. The main webview is limited to the local Tauri host. The production bundle needs no HTTP listener.
 - Rust validates record IDs, labels, groups and numeric place IDs. It derives paths from the local data root. Rewrites use a temporary file and Windows replace semantics. No implicit data conversion occurs. The dashboard stores no account tokens.
@@ -25,7 +30,8 @@ flowchart LR
 - Multi-instance mode holds two optional session-local mutexes. A dedicated owner thread acquires ROBLOX_singletonMutex and reserves the name ROBLOX_singletonEvent with a second mutex. Partial acquisition unwinds on that thread. Stopping signals the worker and waits for cleanup. Closing while active requires confirmation.
 - Each label has a random ID and a browser preference on line four. Older records default to Edge. The Edge path and per-label data folders come from Rust. Browser windows receive only fixed Roblox links constructed from validated inputs.
 - Built-in windows use separate WebView2 data directories. Their top-level navigation allows HTTPS on roblox.com and www.roblox.com plus Roblox protocol handoffs. New windows are denied. Remote views have no dashboard capabilities and the host rejects their app command invocations. Closing one does not stop multi-instance mode.
-- The [launch queue](wiki/Launching-games.md) takes a snapshot of the confirmed labels and place ID. Four observations of the same new process and window pair attach an in-memory record of the requesting profile. Repeated launches for that profile are blocked while the observed pair survives. **Recover** reuses a selected list of profile IDs. Closing linked players requires explicit confirmation. Rust checks the PID and window handle again before sending WM_CLOSE. Unlinked windows never receive close requests. The queue checks for changed windows between launches. It never drives native Reconnect. New player detection measures window changes only. It does not inspect Roblox login state or player memory.
+- The [launch queue](wiki/Launching-games.md) takes a snapshot of the confirmed labels and place ID. Four observations of the same new process and window pair attach an in-memory record of the requesting profile. Repeated launches for that profile are blocked while the observed pair survives. **Recover** reuses a selected list of profile IDs. It can only close linked players after confirmation. The queue checks for changed windows between launches. It never drives native Reconnect. New player detection measures window changes only. It does not inspect Roblox login state or player memory.
+- **Close all** checks the confirmed set of player windows against a new scan. It includes unlinked and minimized players. Rust rechecks the PID and window handle before every WM_CLOSE. After four seconds the dashboard retries surviving pairs once and reports any that remain open. It never terminates a process.
 - Network restrictions on the local dashboard do not apply to the online profiles or replace a firewall. WebView2 may contact Microsoft. LuneStack does not change Windows policies or firewall settings.
 
 ## Validation scope

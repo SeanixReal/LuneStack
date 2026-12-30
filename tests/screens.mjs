@@ -54,6 +54,7 @@ try {
     let active = false;
     window.requests = [];
     window.closedPlayers = [];
+    window.finishedLaunches = [];
     let seq = 0;
     window.__TAURI_INTERNALS__ = {
       metadata: {
@@ -70,6 +71,10 @@ try {
           );
           if (i < 0) throw Error("No matching window");
           window.closedPlayers.push(players.splice(i, 1)[0].pid);
+          return;
+        }
+        if (name === "end_auto_open") {
+          window.finishedLaunches.push(args.id);
           return;
         }
         if (name === "open_account") {
@@ -122,6 +127,13 @@ try {
     await click("Save");
   }
   await shot("dashboard");
+  await page.setViewportSize({ width: 760, height: 540 });
+  await shot("sessions-compact");
+  await page.setViewportSize({ width: 1120, height: 760 });
+  await click("Close all");
+  await button("Close 4 windows").waitFor();
+  await click("Cancel");
+  assert.deepEqual(await page.evaluate(() => window.closedPlayers), []);
   await click("Edit nickname");
   await page.getByLabel("Recovery profile").selectOption("3");
   await click("Save");
@@ -185,6 +197,10 @@ try {
   await page.setViewportSize({ width: 1120, height: 760 });
   await page.getByRole("button", { name: /Games 4/ }).click();
   await shot("games");
+  const automatic = page.getByRole("switch", {
+    name: "Automatically open Roblox",
+  });
+  assert.equal(await automatic.isChecked(), true);
   await click("Choose accounts");
   await page.getByLabel("Destination").waitFor();
   await click("Launch selected");
@@ -197,10 +213,11 @@ try {
   await page.waitForFunction(() => window.requests.length === 2, null, {
     timeout: 16000,
   });
-  assert.deepEqual(
-    await page.evaluate(() => window.requests),
-    ["0", "1"].map((id) => ({ id, game: "13000", play: true })),
-  );
+  assert.deepEqual(await page.evaluate(() => window.requests), [
+    { id: "0", game: "13000", play: true, autoOpenId: 1 },
+    { id: "1", game: "13000", play: true },
+  ]);
+  assert.deepEqual(await page.evaluate(() => window.finishedLaunches), [1]);
   await button("Cancel queue").waitFor({ state: "hidden", timeout: 12000 });
   assert.equal(await page.getByText(/Requested via Main/).count(), 0);
   await click("Launch selected");
@@ -231,11 +248,42 @@ try {
   await page.waitForFunction(() => window.requests.length === 5, null, {
     timeout: 9000,
   });
-  assert.deepEqual(
-    await page.evaluate(() => window.requests.slice(2)),
-    ["0", "1", "2"].map((id) => ({ id, game: "13000", play: true })),
-  );
+  assert.deepEqual(await page.evaluate(() => window.requests.slice(2)), [
+    { id: "0", game: "13000", play: true, autoOpenId: 2 },
+    { id: "1", game: "13000", play: true },
+    { id: "2", game: "13000", play: true, autoOpenId: 3 },
+  ]);
   await click("Cancel queue");
+  await page.waitForFunction(() => window.finishedLaunches.includes(3));
+  await page.getByRole("button", { name: /Games 4/ }).click();
+  await automatic.uncheck();
+  await page.reload();
+  await page.getByRole("button", { name: /Games 4/ }).click();
+  assert.equal(await automatic.isChecked(), false);
+  await click("Launch all");
+  await click("Launch 6");
+  await page.waitForFunction(() => window.requests.length === 1);
+  assert.deepEqual(await page.evaluate(() => window.requests[0]), {
+    id: "0",
+    game: "13000",
+    play: true,
+  });
+  assert.equal(await automatic.isDisabled(), true);
+  await page
+    .getByRole("button", { name: /Sessions/ })
+    .first()
+    .click();
+  assert.equal(await button("Close all").isDisabled(), true);
+  await click("Cancel queue");
+  await page.getByRole("button", { name: /Sessions 5/ }).waitFor();
+  await click("Close all");
+  await click("Close 5 windows");
+  await page.getByText("No open sessions").waitFor();
+  assert.deepEqual(
+    await page.evaluate(() => window.closedPlayers),
+    [14160, 15280, 16400, 17520, 30001],
+  );
+  assert.equal(await button("Close all").isDisabled(), true);
   await page.reload();
   await page.evaluate(() => {
     const old = window.__TAURI_INTERNALS__.invoke;

@@ -1,4 +1,5 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
+mod auto_open;
 mod desktop;
 mod library;
 use desktop::{control, set_mode, snapshot, tile, Mode};
@@ -24,6 +25,7 @@ fn main() {
             save_account,
             save_game,
             forget,
+            auto_open::end_auto_open,
             open_account
         ]
     }
@@ -43,6 +45,7 @@ fn main() {
                 .build(),
         )
         .manage(Mode::default())
+        .manage(auto_open::Pending::default())
         .manage(Store::new(root))
         .invoke_handler(move |invoke| {
             if invoke.message.webview().label() != "main" {
