@@ -1,0 +1,96 @@
+export type Account = {
+  id: string;
+  label: string;
+  group: string;
+  favorite: boolean;
+};
+export type Game = { id: string; name: string };
+export type Library = { accounts: Account[]; games: Game[] };
+export type Player = { pid: number; window: number; minimized: boolean };
+export type Session = Player & { number: number; alias: string };
+export type Snapshot = {
+  players: Player[];
+  active: boolean;
+  background: number[];
+};
+export const key = (p: Player) => p.pid + "-" + p.window;
+export function reconcile(rows: Session[], players: Player[]) {
+  const fresh = new Map(players.map((p) => [key(p), p]));
+  const result = rows
+    .filter((r) => fresh.has(key(r)))
+    .map((r) => ({ ...r, ...fresh.get(key(r))! }));
+  let number = Math.max(0, ...result.map((s) => s.number));
+  const found = new Set(result.map(key));
+  for (const p of players)
+    if (!found.has(key(p))) result.push({ ...p, number: ++number, alias: "" });
+  return result;
+}
+export function parsePlace(text: string) {
+  const match = text
+    .trim()
+    .match(
+      /^(?:https:\/\/(?:www\.)?roblox\.com\/games\/([0-9]+)(?:[/?#].*)?|([0-9]+))$/i,
+    );
+  if (!match)
+    throw Error("Enter a place ID or a public roblox.com/games link.");
+  const n = BigInt(match[1] || match[2]);
+  if (n <= 0n || n > 9223372036854775807n)
+    throw Error("That place ID is out of range.");
+  return String(n);
+}
+export const initials = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => Array.from(w)[0])
+    .join("")
+    .toUpperCase();
+export function filterAccounts(
+  list: Account[],
+  search: string,
+  group: string,
+  stars: boolean,
+) {
+  const q = search.toLowerCase().trim();
+  return list.filter(
+    (a) =>
+      (!stars || a.favorite) &&
+      (!group || a.group === group) &&
+      [a.label, a.group].some((s) => s.toLowerCase().includes(q)),
+  );
+}
+export type Queue = { accounts: Account[]; game: string | null };
+export function startQueue(
+  queue: Queue,
+  run: (a: Account, g: string | null) => Promise<void>,
+  progress: (n: number) => void,
+  fail: (msg: string) => void,
+) {
+  let cancelled = false,
+    i = 0,
+    t: ReturnType<typeof setTimeout>;
+  async function next() {
+    if (cancelled) return;
+    try {
+      await run(queue.accounts[i++], queue.game);
+    } catch (e) {
+      if (!cancelled) {
+        fail(String(e));
+        progress(0);
+      }
+      return;
+    }
+    if (cancelled) return;
+    progress(queue.accounts.length - i);
+    if (i < queue.accounts.length) t = setTimeout(next, 1500);
+  }
+  if (queue.accounts.length) {
+    progress(queue.accounts.length);
+    void next();
+  }
+  return () => {
+    cancelled = true;
+    clearTimeout(t);
+  };
+}

@@ -1,2 +1,9 @@
 *.o
 *.exe
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+*.log
+WebView2Loader.dll
+release/

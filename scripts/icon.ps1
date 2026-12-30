@@ -5,7 +5,7 @@ $buffer = [System.IO.MemoryStream]::new()
 $bitmap = [System.Drawing.Bitmap]::new(256,256)
 $canvas = [System.Drawing.Graphics]::FromImage($bitmap)
 $shape = [System.Drawing.Drawing2D.GraphicsPath]::new()
-$purple = [System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml('#7559F3'))
+$purple = [System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml('#191626'))
 $line = [System.Drawing.Pen]::new([System.Drawing.Color]::White,14)
 try {
     $canvas.SmoothingMode = 'AntiAlias'
@@ -15,11 +15,19 @@ try {
     $shape.AddArc(4,120,132,132,90,90)
     $shape.CloseFigure()
     $canvas.FillPath($purple,$shape)
-    $line.LineJoin='Round'
-    $line.StartCap=$line.EndCap='Round'
-    $canvas.DrawPolygon($line,[Drawing.Point[]]@('56,96','128,56','200,96','128,136'))
-    $canvas.DrawLines($line,[Drawing.Point[]]@('56,128','128,168','200,128'))
-    $canvas.DrawLines($line,[Drawing.Point[]]@('56,160','128,200','200,160'))
+    $colors = @(@('#B0FFEC','#319D92'),@('#FFC6AD','#E97878'),@('#D4BEFF','#7440E4'))
+    for ($i=0;$i -lt 3;$i++){
+        $x=42+$i*35
+        $y=37+$i*20
+        $points=[Drawing.Point[]]@([Drawing.Point]::new($x,($y+51)),[Drawing.Point]::new(($x+101),$y),[Drawing.Point]::new(($x+101),($y+96)),[Drawing.Point]::new($x,($y+147)))
+        $gradient=[Drawing.Drawing2D.LinearGradientBrush]::new([Drawing.Rectangle]::new($x,$y,103,149),[Drawing.ColorTranslator]::FromHtml($colors[$i][0]),[Drawing.ColorTranslator]::FromHtml($colors[$i][1]),55.0)
+        $line.Color=[Drawing.Color]::FromArgb(130,240,240,255)
+        $line.Width=3
+        $line.LineJoin='Round'
+        $canvas.FillPolygon($gradient,$points)
+        $canvas.DrawPolygon($line,$points)
+        $gradient.Dispose()
+    }
     $bitmap.Save($buffer,[System.Drawing.Imaging.ImageFormat]::Png)
     $writer=[System.IO.BinaryWriter]::new([System.IO.File]::Create($Destination))
     try {

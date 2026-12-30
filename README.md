@@ -1,71 +1,61 @@
-# Offline Multi
+# Offline Multi 0.4.0
 
-A portable Windows x64 dashboard for Roblox Player. Download **OfflineMulti.exe** from [Releases](https://github.com/SeanixReal/OfflineMulti/releases) and run it as a regular user. The executable is unsigned. It uses the Windows .NET Framework 4.8 desktop runtime and needs no installer or local server. The optional Accounts launcher requires Microsoft Edge.
+A Windows x64 dashboard for Roblox Player built with Rust, Tauri 2, React and TypeScript. The dashboard runs locally with packaged artwork and no developer server, app analytics, licensing service or updater. Microsoft WebView2 can make background connections.
 
-![Dark dashboard with four sample windows](docs/dashboard.png)
+## Install or upgrade
 
-The preview uses fictional sessions. The app starts with the windows it detects on your desktop.
+Download **OfflineMulti-Windows-x64.zip** from the [private releases page](https://github.com/SeanixReal/OfflineMulti/releases). Extract the whole archive to a new folder. Keep the bundled Microsoft WebView2Loader.dll beside OfflineMulti.exe. Run the unsigned executable as a regular user. The dashboard needs the Microsoft Edge WebView2 Runtime. Opening account pages also needs Microsoft Edge.
 
-## Accounts and saved games
+The [previous WPF version](https://github.com/SeanixReal/OfflineMulti/releases/tag/v0.3.0) remains available. Close one version before using the other. Existing labels, groups, favorites, place IDs and Edge folders are used in place. No import or conversion runs on startup. Window nicknames remain temporary.
 
-![Accounts with two sample labels selected](docs/accounts.png)
+![Session cards with sample data](docs/dashboard.png)
 
-1. Select **Accounts → Add account**. Enter a short label such as Main. Never put credentials or session cookies into a label.
-2. Select **Open**. Sign in on the official Roblox website in the Edge window. Repeat for each label. Edge creates a separate local browser data directory for each one automatically. Each directory takes disk space. There is no manual Chrome setup.
-3. Use the star to pin favorites and **Group** to assign a group. Search matches labels and groups. **Select visible** adds filtered results to the current selection. **Clear** clears all selections, including hidden ones.
-4. Choose **Roblox home → Save game**. Enter a numeric place ID or public Roblox game URL, then a name. Saving an existing place ID updates its name. Query strings and private server codes are discarded. The menu also removes the selected game.
-5. Select **Open selected** and confirm the destination and number of windows. The queue requests an Edge window every 1.5 seconds. Cancel stops pending requests. Verify each signed-in account and click Play on the site. Opening pages does not start the player automatically.
+## Sessions
 
-Labels identify browser storage, not verified Roblox identities. Edge may require another login. The dashboard cannot tell which account is active or whether a session has expired. Avoid signing your personal Microsoft account into these windows if you want to keep browsing data separate. A managed [Edge UserDataDir policy](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/userdatadir) can override folder selection. The launcher refuses to open profiles when it detects that setting.
+- Open, minimized and background player states are detected every two seconds. An open window does not establish sign-in or game connectivity. Use **Focus**, **Minimize** and **Restore** on each card.
+- Select the pencil. Choose a saved label from the suggestions or enter a temporary nickname up to 32 characters. Clear the nickname to reset. Closing the window or dashboard clears the association. The dashboard never guesses account identities.
+- With at least two players, choose **Grid**, **Side by side** or **Stacked** and press **Tile all**. The helper uses the dashboard monitor work area and minimizes itself. Windowed mode works best. Windows can limit focus changes and player minimum sizes may constrain tiling.
+- Choose a color swatch under Appearance. Dusk Layers, Signal and Orbit are local themes. See the [brand boards](docs/BRANDING.md). All screenshots use fictional test data.
 
-### Local data
+## Accounts
 
-Under %LOCALAPPDATA%\OfflineMulti, Labels contains the label, group and favorite flag in plain text. Each filename is a random ID. games.txt contains saved game names and numeric place IDs. Edge manages its own data under Edge\<ID>, including web sessions. Do not share or upload this folder. Anyone with access to the same Windows login may be able to use signed-in sessions.
+![Account list with two sample labels selected](docs/accounts.png)
 
-**Rename** keeps the same ID. **Forget** removes the label only. Sign out on Roblox in that Edge window before forgetting. Forget does not clear browser data, revoke logins or delete browser folders. Adding the same label again creates a fresh ID.
+1. Click **Add account**, then enter a label and optional group. Never paste a password, cookie or sign-in code.
+2. Select **Open**. Sign in on the official Roblox site in the Edge window. Each label has a separate browser data directory, without manual Chrome setup. These use disk space. Edge may require a new login. A managed [Edge UserDataDir policy](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/userdatadir) can override the folder choice, so the launcher refuses to open profiles when it detects this policy.
+3. Star favorites, use the pencil to edit a name or group, search both fields, or filter by group and favorites. Select the heading checkbox to select or deselect visible rows. Hidden selections remain selected. **Clear** clears all.
+4. Choose Roblox home or a saved game from the bottom menu. **Open selected** confirms the full selection, then requests pages 1.5 seconds apart. Cancel stops pending requests. Verify each account and press Play yourself. The helper cannot tell who is signed in.
+5. **Rename** keeps the browser ID. **Forget** removes only the shortcut. Sign out of Roblox in Edge first. Browser files and valid sessions can remain on disk. Recreating a label generates a fresh ID.
 
-## Manage sessions
+## Games
 
-- Each open player gets a card with a local number, process ID, status, and controls. The list refreshes every two seconds while the dashboard is visible. Open means a player window exists. It says nothing about authentication or game connectivity.
-- Select the pencil and **Use account label** to copy a saved label, or set a nickname of up to 32 characters. Press Enter to save or Escape to cancel. Save an empty field to restore the original session number.
-- Nicknames stay in memory for the lifetime of the detected window and dashboard. Closing either clears the association. Minimizing, restoring and reordering preserve it. No account lookup or stored nickname database is involved.
-- **Focus** brings a window forward. **Minimize** and **Restore** change its window state. Choose **Grid**, **Side by side**, or **Stacked**. **Tile all** arranges at least two windows on the dashboard monitor and minimizes the dashboard. Windowed mode works best. Windows can restrict focus changes and games may enforce minimum sizes.
-- The layout adapts from one to four columns. [Narrow layout](docs/small.png) · [Nickname editor](docs/nickname.png) · [Empty dashboard](docs/empty.png)
+![Games in the Orbit theme](docs/games.png)
+
+**Save game** accepts a positive numeric place ID or a public Roblox game URL. Only the name and numeric place ID are stored. Private server codes, link queries and fragments are discarded. Use the pencil to rename a game or the trash icon to remove it. **Choose accounts** sets the destination and takes you to Accounts. Illustrations are local decorations, not downloaded game previews.
 
 ## Optional multi-instance mode
 
-This mode starts off. Window management works independently. Roblox [warns against software that changes how Roblox works](https://en.help.roblox.com/hc/en-us/articles/24275616578708-Anti-cheat-Messages). Account enforcement is possible. Leave the feature off if that risk is unacceptable.
+Off by default. Roblox [warns against software that changes how Roblox works](https://en.help.roblox.com/hc/en-us/articles/24275616578708-Anti-cheat-Messages). Account enforcement is possible. Leave this feature off if you cannot accept that risk.
 
-Close Roblox before selecting **Start**. Confirm the warning and keep the dashboard open. Launch games yourself from the official Roblox website. Active means two Windows object names are reserved. A second game session is not guaranteed. Close extra clients before stopping. If a player stays open without a visible window, a failed start shows a background process ID. Wait until the process exits and click Start again. The helper never terminates a player or closes another process's handles.
+Close all players before choosing **Start**. A background player may still hold a Windows lock after its window closes. The dashboard shows the process ID while it remains. Wait for it to exit and retry. No player is force-closed. Active means both local names were reserved. It cannot guarantee a second session. Keep the dashboard open until extra clients are closed. Stopping or exiting may close extra windows.
 
-## Privacy and architecture
+## Local data and network scope
 
-The WPF interface, vector artwork and icon are built into the executable. The app runs with ordinary user permissions. It has no separate OS sandbox.
-
-| Component | What it does |
-| --- | --- |
-| app/Main.xaml | Defines the dashboard, cards, controls and overlays. Loaded from the embedded resource. |
-| app/Dashboard.cs | Keeps temporary labels keyed by window handle and process ID. Controls refresh, resizing and confirmations. |
-| app/Accounts.cs | Manages local labels and builds a fixed Edge launch request without reading browser data. |
-| app/Launcher.cs | Validates game IDs, queues page opens and provides layout and label choices. |
-| app/Desktop.cs | Uses Windows process names and IDs, window classes and window state. Filters for RobloxPlayerBeta.exe and WINDOWSCLIENT. Uses Win32 calls to arrange windows on request. |
-| Reservations in app/Desktop.cs | Holds two optional session-local mutexes named ROBLOX_singletonMutex and ROBLOX_singletonEvent. The second reserves the event name with a different object type. Releases both on stop or exit. |
-
-Offline Multi has no login forms, cookie handling, game memory reads, title scraping, analytics, HTTP client or updater. Edge connects to websites and stores its browser data independently. Sign in only on roblox.com.
+- The app reads and writes plain text under %LOCALAPPDATA%\OfflineMulti. Labels contains one random ID filename per account. Each record holds the label, group and favorite flag. games.txt stores tab-separated IDs and names. The theme is stored in WebView2 local storage.
+- Edge manages Edge\<ID> beneath the same root. Offline Multi passes the folder path to Edge and does not read its contents. Anyone using the same Windows login may be able to use saved sessions. Never upload this folder.
+- Only a built-in page can load in the dashboard. Its content security policy limits connections to local Tauri IPC. There are no remote fonts, game requests, app telemetry or developer backend. The Edge launcher accepts only known IDs and fixed Roblox destinations. The app has regular user permissions without a dedicated OS sandbox.
+- The [WebView2 runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/data-privacy) has its own diagnostics and SmartScreen services. Microsoft may receive information under its [privacy statement](https://privacy.microsoft.com/privacystatement). The embedded browser is configured to limit background networking. During testing the runtime still established HTTPS connections. Their contents were not inspected. This build is not air-gapped. User-launched Edge windows and Roblox use the internet independently.
 
 ## Build and test
 
-On Windows x64 with PowerShell and .NET Framework 4.8, run these commands in the repository directory.
+Use PowerShell 7, Node 22.12+ or 24, npm and stable Windows x64 Rust. The release was tested with Rust GNU and MinGW-w64 gcc and windres. The build also supports an MSVC host with C++ build tools and Windows SDK. It needs no Tauri CLI. Dependency installation needs the internet.
 
 ```powershell
-.\test.ps1
+npm ci --no-audit --no-fund
 .\build.ps1
+.\test.ps1 -Screens -Smoke
 ```
 
-The build uses the Windows Framework C# compiler and WPF assemblies. No package restore is required. The tests regenerate preview PNGs from sample data, which can look slightly different with other fonts or display scaling. Test mutex names are isolated. The test suite reads the live player count without controlling any game windows.
+The build writes the portable app and ZIP to release. Run build before tests so Tauri can embed dist. The test suite uses isolated lock names and temporary files. Screens requires Edge and regenerates screenshots through a mocked Tauri bridge. Smoke starts the real dashboard, checks basic controls and samples the process tree for network endpoints without interacting with players. Network sampling is observational.
 
-### v0.3.0 validation
-
-The desktop window and routed nickname editor were tested with synthetic sessions. The checks cover saving, resetting, cancellation, a closed window during editing, layout geometry for 1 to 128 windows, conflicts and 100 lock cleanup cycles. Additional tests cover temporary account storage, group selection, separate browser paths, rename and removal, destination validation, simulated batch dispatch and cancellation, all three layout patterns and background-player diagnostics. Tests suppress browser launches. **Persistent sign-ins, two simultaneous live games and actual player positioning remain unverified.**
-
-The original C/Win32 version is archived at [v0.1.0](https://github.com/SeanixReal/OfflineMulti/tree/v0.1.0).
+See [architecture and validation](docs/ARCHITECTURE.md) and [third-party notices](THIRD-PARTY.md).
