@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   AppWindow,
+  LifeBuoy,
   Users,
   Gamepad2,
   ShieldCheck,
@@ -36,6 +37,8 @@ import {
   type Session,
   initials,
   reconcile,
+  markRequest,
+  existingRequest,
   parsePlace,
   filterAccounts,
   key,
@@ -54,6 +57,7 @@ type Prompt = {
   body: ReactNode;
   action: string;
   danger?: boolean;
+  preview?: (form: FormData) => Promise<void>;
   fields?: {
     name: string;
     label: string;
@@ -102,7 +106,11 @@ function Modal({ prompt, close }: { prompt: Prompt; close: () => void }) {
           <label key={f.name}>
             {f.label}
             {f.options ? (
-              <select name={f.name} defaultValue={f.value}>
+              <select
+                required={!f.optional}
+                name={f.name}
+                defaultValue={f.value}
+              >
                 {Object.entries(f.options).map(([key, text]) => (
                   <option key={key} value={key}>
                     {text}
@@ -132,6 +140,27 @@ function Modal({ prompt, close }: { prompt: Prompt; close: () => void }) {
         ))}
         {error && <p role="alert">{error}</p>}
         <footer>
+          {prompt.preview && (
+            <button
+              type="button"
+              className="link"
+              disabled={busy}
+              onClick={async (e) => {
+                const form = e.currentTarget.form!;
+                setBusy(true);
+                setError("");
+                try {
+                  await prompt.preview!(new FormData(form));
+                } catch (err) {
+                  setError(String(err));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Check profile
+            </button>
+          )}
           <button disabled={busy} type="button" onClick={close}>
             Cancel
           </button>
@@ -388,6 +417,76 @@ function App() {
         submit: begin,
       });
   }
+  function recover() {
+    if (remaining) return;
+    const resolve = (form: FormData) => {
+      const a = accounts.find((item) => item.id === form.get("account"));
+      if (!a) throw Error("Choose a saved profile.");
+      return a;
+    };
+    const needsMode = rows.length > 0;
+    ask({
+      title: "Recover one session",
+      body: (
+        <>
+          <strong>Same account launched elsewhere (276)?</strong>
+          <p>
+            Leave the disconnected player instead of pressing Reconnect. Keep
+            any working windows open.
+          </p>
+          Choose the original profile and game. If unsure, use Check profile to
+          verify the Roblox @username. Relaunch requests the game directly.
+          {needsMode && !active && (
+            <p>
+              Multi-instance mode is off. Finish existing games and start the
+              mode before opening another player.
+            </p>
+          )}
+        </>
+      ),
+      fields: [
+        {
+          name: "account",
+          label: "Saved profile",
+          value: "",
+          options: Object.fromEntries([
+            ["", "Choose a profile"],
+            ...accounts.map((a) => [
+              a.id,
+              a.label + " · " + (a.embedded ? "Built-in" : "Edge"),
+            ]),
+          ]),
+        },
+        {
+          name: "place",
+          label: "Saved game",
+          value: target?.id ?? (games.length === 1 ? games[0].id : ""),
+          options: Object.fromEntries([
+            ["", "Choose a game"],
+            ...games.map((g) => [g.id, g.name]),
+          ]),
+        },
+      ],
+      action: "Relaunch",
+      preview: async (form) => {
+        await invoke("open_account", {
+          id: resolve(form).id,
+          game: null,
+          play: false,
+        });
+      },
+      submit: async (form) => {
+        const a = resolve(form);
+        const destination = games.find((g) => g.id === form.get("place"));
+        if (!destination) throw Error("Save a game on the Games tab first.");
+        if (needsMode && !active)
+          throw Error(
+            "Start multi-instance mode before opening another player.",
+          );
+        await beginLaunch([a], destination, needsMode, active);
+      },
+    });
+  }
   function play(list: Account[], destination: Game, all = false) {
     if (!list.length || remaining) return;
     const needsMode = list.length > 1 || rows.length > 0;
@@ -400,8 +499,8 @@ function App() {
             {list.length} account{list.length === 1 ? "" : "s"} ·{" "}
             {list.map((a) => a.label).join(" · ")}
           </p>
-          Roblox will request a launch in each signed-in profile. Confirm any
-          browser prompts yourself.
+          Check the @username in each profile. Launching an account already
+          playing can disconnect it. For error 276, use Sessions → Recover.
           {needsMode && !active && (
             <p>
               This will start multi-instance mode. Close Roblox first. Roblox
@@ -411,43 +510,63 @@ function App() {
         </>
       ),
       action: "Launch " + list.length,
-      submit: async () => {
-        const initial = await invoke<Snapshot>("snapshot");
-        if (!initial.active && (needsMode || initial.players.length)) {
-          if (!needsMode || active)
-            throw Error("Player state changed. Review Sessions and try again.");
-          await invoke("set_mode", { enabled: true });
-          await refresh();
-        }
-        const abort = new AbortController();
-        const halt = startQueue(
-          { accounts: list, game: destination.id },
-          async (a, id) => {
-            const snapshot = await invoke<Snapshot>("snapshot");
-            if (abort.signal.aborted) return;
-            if ((needsMode || snapshot.players.length) && !snapshot.active)
-              throw Error("Multi-instance mode is off. Queue stopped.");
-            status(
-              "Waiting for " + a.label + " · Check for an Open Roblox prompt.",
-            );
-            await invoke("open_account", { id: a.id, game: id, play: true });
-            const pid = await waitForPlayer(
-              snapshot.players,
-              async () => (await invoke<Snapshot>("snapshot")).players,
-              abort.signal,
-            );
-            if (pid && !abort.signal.aborted)
-              status("New player detected for " + a.label + " · PID " + pid);
-          },
-          progress,
-          (err) => status("Launch stopped. " + err),
-        );
-        cancel.current = () => {
-          abort.abort();
-          halt();
-        };
-      },
+      submit: () => beginLaunch(list, destination, needsMode, active),
     });
+  }
+  async function beginLaunch(
+    list: Account[],
+    destination: Game,
+    needsMode: boolean,
+    expectedActive: boolean,
+  ) {
+    const initial = await invoke<Snapshot>("snapshot");
+    const duplicate = existingRequest(rows, initial.players, list);
+    if (duplicate)
+      throw Error(
+        duplicate.label +
+          " already has an open player from this dashboard. Deselect it or close its disconnected player first.",
+      );
+    if (!initial.active && (needsMode || initial.players.length)) {
+      if (!needsMode || expectedActive)
+        throw Error("Player state changed. Review Sessions and try again.");
+      await invoke("set_mode", { enabled: true });
+      await refresh();
+    }
+    const abort = new AbortController();
+    const halt = startQueue(
+      { accounts: list, game: destination.id },
+      async (a, id) => {
+        const snapshot = await invoke<Snapshot>("snapshot");
+        if (abort.signal.aborted) return;
+        if ((needsMode || snapshot.players.length) && !snapshot.active)
+          throw Error("Multi-instance mode is off. Queue stopped.");
+        status(
+          "Waiting for " + a.label + " · Check for an Open Roblox prompt.",
+        );
+        await invoke("open_account", { id: a.id, game: id, play: true });
+        const found = await waitForPlayer(
+          snapshot.players,
+          async () => (await invoke<Snapshot>("snapshot")).players,
+          abort.signal,
+        );
+        if (found && !abort.signal.aborted) {
+          setRows((prev) => markRequest(prev, found, a.id));
+          status(
+            "Requested via " +
+              a.label +
+              " · PID " +
+              found.pid +
+              " · Check the account in Roblox.",
+          );
+        }
+      },
+      progress,
+      (err) => status("Launch stopped. " + err),
+    );
+    cancel.current = () => {
+      abort.abort();
+      halt();
+    };
   }
   const stopQueue = () => {
     cancel.current();
@@ -616,6 +735,20 @@ function App() {
             </div>
             {page === 0 ? (
               <div className="flex">
+                <button
+                  className="recover"
+                  title={
+                    accounts.length && games.length
+                      ? "Recover one session"
+                      : "Save a profile and game first"
+                  }
+                  aria-label="Recover"
+                  disabled={!accounts.length || !games.length || !!remaining}
+                  onClick={recover}
+                >
+                  <LifeBuoy />
+                  <span>Recover</span>
+                </button>
                 <label className="drop">
                   <LayoutGrid />
                   <select
@@ -660,6 +793,7 @@ function App() {
             ) : (
               <div className="cards">
                 {rows.map((s) => {
+                  const profile = accounts.find((a) => a.id === s.requestedBy);
                   const name =
                     s.alias || "Session " + String(s.number).padStart(2, "0");
                   return (
@@ -679,7 +813,17 @@ function App() {
                         </b>
                         <div className="grow">
                           <h3 title={name}>{name}</h3>
-                          <small>PID {s.pid}</small>
+                          <small
+                            className="source"
+                            title={
+                              profile
+                                ? "Launch request only. Verify your username in Roblox."
+                                : undefined
+                            }
+                          >
+                            PID {s.pid}
+                            {profile ? " · via " + profile.label : ""}
+                          </small>
                         </div>
                         <button
                           className="icon"
@@ -827,14 +971,27 @@ function App() {
                           className="soft"
                           disabled={remaining > 0}
                           title={
-                            a.embedded
-                              ? "Open in built-in window"
-                              : "Open in Edge"
+                            target
+                              ? "Launch " + target.name + " via " + a.label
+                              : a.embedded
+                                ? "Open in built-in window"
+                                : "Open in Edge"
                           }
-                          onClick={() => launch([a])}
+                          onClick={() =>
+                            target ? play([a], target) : launch([a])
+                          }
                         >
-                          <ExternalLink />
-                          Open
+                          {target ? (
+                            <>
+                              <Play />
+                              Launch
+                            </>
+                          ) : (
+                            <>
+                              <ExternalLink />
+                              Open
+                            </>
+                          )}
                         </button>
                         <button
                           disabled={remaining > 0}
@@ -912,7 +1069,7 @@ function App() {
                         onClick={() => launch(selected, true)}
                       >
                         <ExternalLink />
-                        {target ? "Open pages" : "Open selected"}
+                        {target ? "Pages only" : "Open selected"}
                       </button>
                       {target && (
                         <>

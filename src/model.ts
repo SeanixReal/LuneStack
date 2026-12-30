@@ -8,7 +8,11 @@ export type Account = {
 export type Game = { id: string; name: string };
 export type Library = { accounts: Account[]; games: Game[] };
 export type Player = { pid: number; window: number; minimized: boolean };
-export type Session = Player & { number: number; alias: string };
+export type Session = Player & {
+  number: number;
+  alias: string;
+  requestedBy?: string;
+};
 export type Snapshot = {
   players: Player[];
   active: boolean;
@@ -25,6 +29,30 @@ export function reconcile(rows: Session[], players: Player[]) {
   for (const p of players)
     if (!found.has(key(p))) result.push({ ...p, number: ++number, alias: "" });
   return result;
+}
+// A request is associated with a window only for this dashboard lifetime.
+// No account identity is inferred from a nickname, PID alone or window title.
+export function markRequest(
+  rows: Session[],
+  player: Player,
+  accountId: string,
+) {
+  const updated = rows.some((r) => key(r) === key(player))
+    ? rows
+    : reconcile(rows, [...rows, player]);
+  return updated.map((r) =>
+    key(r) === key(player) ? { ...r, requestedBy: accountId } : r,
+  );
+}
+export function existingRequest(
+  rows: Session[],
+  current: Player[],
+  list: Account[],
+) {
+  const live = new Set(current.map(key));
+  return list.find((a) =>
+    rows.some((r) => r.requestedBy === a.id && live.has(key(r))),
+  );
 }
 export function parsePlace(text: string) {
   const match = text
@@ -70,24 +98,24 @@ export async function waitForPlayer(
   signal: AbortSignal,
 ) {
   const original = new Set(before.map((p) => p.pid));
-  let candidate = 0,
+  let candidate = "",
     consecutive = 0;
   for (let i = 0; i < 90 && !signal.aborted; i++) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     if (signal.aborted) return;
     const players = await poll();
     if (signal.aborted) return;
-    if (before.some((p) => !players.some((x) => x.pid === p.pid)))
+    if (before.some((p) => !players.some((x) => key(x) === key(p))))
       throw Error("An earlier player closed. Queue stopped.");
     const fresh = players.filter((p) => !original.has(p.pid));
     if (fresh.length > 1)
       throw Error(
         "Multiple new players appeared. Check Sessions before retrying.",
       );
-    const pid = fresh[0]?.pid ?? 0;
-    consecutive = pid && candidate === pid ? consecutive + 1 : 1;
-    candidate = pid;
-    if (pid && consecutive >= 4) return pid;
+    const identity = fresh.length ? key(fresh[0]) : "";
+    consecutive = identity && candidate === identity ? consecutive + 1 : 1;
+    candidate = identity;
+    if (identity && consecutive >= 4) return fresh[0];
   }
   if (!signal.aborted)
     throw Error(

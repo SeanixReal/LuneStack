@@ -26,6 +26,8 @@ Give each window a name, launch a saved game across selected profiles and tile t
 > [!WARNING]
 > Multi-instance mode is optional. Start it before opening Roblox and keep the dashboard running. This is an independent project. Roblox can change or restrict compatibility, and account safety cannot be guaranteed. Read [Roblox’s guidance](https://en.help.roblox.com/hc/en-us/articles/24275616578708-Anti-cheat-Messages) and respect each experience’s rules.
 
+**Disconnected with error 276?** Leave the affected player, then use **Sessions → Recover** to choose the original profile and game. Check the @username if you are unsure, then choose **Relaunch**. [See the recovery guide](docs/wiki/Troubleshooting.md).
+
 ## Inside the app
 
 | Accounts | Games |

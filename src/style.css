@@ -735,3 +735,18 @@ p[role="alert"] {
     margin-left: 0;
   }
 }
+
+.source {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 940px) {
+  .recover span {
+    display: none;
+  }
+  .recover {
+    padding-inline: 9px;
+  }
+}

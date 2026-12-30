@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import {
+  markRequest,
+  existingRequest,
   filterAccounts,
   reconcile,
   parsePlace,
@@ -82,6 +84,19 @@ describe("LuneStack", () => {
 
 describe("Launch detection", () => {
   const player = { pid: 1, window: 100, minimized: false };
+  it("blocks only a repeat request tied to a still-open window", () => {
+    const rows = markRequest([], player, accounts[0].id);
+    rows[0].alias = accounts[1].label;
+    const changed = reconcile(rows, [{ ...player, minimized: true }]);
+    expect(existingRequest(changed, [player], accounts)).toEqual(accounts[0]);
+    expect(existingRequest(changed, [player], [accounts[1]])).toBeUndefined();
+    expect(
+      existingRequest(changed, [{ ...player, window: 101 }], accounts),
+    ).toBeUndefined();
+    expect(
+      existingRequest(reconcile(rows, []), [player], accounts),
+    ).toBeUndefined();
+  });
   it("waits for four consecutive polls of a single new process", async () => {
     vi.useFakeTimers();
     try {
@@ -90,7 +105,7 @@ describe("Launch detection", () => {
         .mockResolvedValueOnce([] as (typeof player)[]);
       const found = waitForPlayer([], poll, new AbortController().signal);
       await vi.advanceTimersByTimeAsync(5000);
-      expect(await found).toBe(1);
+      expect(await found).toEqual(player);
       expect(poll).toHaveBeenCalledTimes(5);
     } finally {
       vi.useRealTimers();
