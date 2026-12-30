@@ -93,6 +93,11 @@ internal static class Desktop {
         } finally { CloseHandle(snapshot); }
         return ids;
     }
+    internal static uint BackgroundPlayer() {
+        var ids=Players();
+        if (ids!=null) foreach (var id in ids) return id;
+        return 0;
+    }
     internal static List<Client> Scan() {
         var ids = Players();
         if (ids == null) return null;
@@ -116,15 +121,16 @@ internal static class Desktop {
         else if (!focus) return ShowWindowAsync(c.Window,6);
         return !focus || SetForegroundWindow(c.Window);
     }
-    internal static Rect Cell(Rect r,int count,int i) {
+    internal static Rect Cell(Rect r,int count,int i,int layout=0) {
         int cols=1;
         while (cols*cols<count) cols++;
+        if(layout==1) cols=count; else if(layout==2) cols=1;
         int rows=(count+cols-1)/cols, row=i/cols, col=i%cols;
         int n=Math.Min(cols,count-row*cols), width=r.Right-r.Left, height=r.Bottom-r.Top;
         return new Rect { Left=r.Left+width*col/n, Top=r.Top+height*row/rows,
             Right=r.Left+width*(col+1)/n, Bottom=r.Top+height*(row+1)/rows };
     }
-    internal static bool Tile(IntPtr owner) {
+    internal static bool Tile(IntPtr owner,int layout) {
         var clients=Scan();
         MonitorInfo info=new MonitorInfo { Size=Marshal.SizeOf(typeof(MonitorInfo)) };
         if (clients==null || clients.Count<2 || !GetMonitorInfo(MonitorFromWindow(owner,2),ref info)) return false;
@@ -134,7 +140,7 @@ internal static class Desktop {
             uint id;
             GetWindowThreadProcessId(h,out id);
             if(id!=clients[i].Pid) { ok=false; continue; }
-            Rect r=Cell(info.Work,clients.Count,i);
+            Rect r=Cell(info.Work,clients.Count,i,layout);
             if (IsIconic(h)||IsZoomed(h)) ShowWindowAsync(h,9);
             ok &= SetWindowPos(h,IntPtr.Zero,r.Left,r.Top,r.Right-r.Left,r.Bottom-r.Top,0x4014);
         }

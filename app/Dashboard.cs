@@ -13,8 +13,8 @@ using System.Windows.Threading;
 
 [assembly: AssemblyTitle("Offline Multi")]
 [assembly: AssemblyProduct("Offline Multi")]
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyFileVersion("0.3.0.0")]
 
 internal sealed class Session : INotifyPropertyChanged {
     static readonly string[,] Colors = {
@@ -70,7 +70,7 @@ internal sealed class Session : INotifyPropertyChanged {
     internal void Notify() { if (PropertyChanged!=null) PropertyChanged(this,new PropertyChangedEventArgs("")); }
 }
 
-internal sealed class Dashboard {
+internal sealed partial class Dashboard {
     internal readonly Window View;
     internal readonly ObservableCollection<Session> Rows = new ObservableCollection<Session>();
     readonly DispatcherTimer timer = new DispatcherTimer();
@@ -80,7 +80,7 @@ internal sealed class Dashboard {
     readonly TextBox field;
     Action confirm;
     int sequence;
-    bool closing;
+    bool closing, blocked;
     internal T Find<T>(string id) where T:class { return (T)View.FindName(id); }
     Button Btn(string id) { return Find<Button>(id); }
     TextBlock Text(string id) { return Find<TextBlock>(id); }
@@ -91,6 +91,7 @@ internal sealed class Dashboard {
         cards=Find<ItemsControl>("Sessions");
         cards.ItemsSource=Rows;
         field=Find<TextBox>("Nickname");
+        SetupAccounts(); SetupLauncher();
         scroll.ScrollChanged+=delegate { Resize(); };
         scroll.SizeChanged+=delegate { Resize(); };
         Btn("HideApp").Click+=delegate { View.WindowState=WindowState.Minimized; };
@@ -102,7 +103,7 @@ internal sealed class Dashboard {
         };
         Btn("Mode").Click+=delegate { Toggle(); };
         Btn("Tile").Click+=delegate {
-            if (Desktop.Tile(new WindowInteropHelper(View).Handle)) View.WindowState=WindowState.Minimized;
+            if (Desktop.Tile(new WindowInteropHelper(View).Handle,layout)) View.WindowState=WindowState.Minimized;
             else Text("Summary").Text="Could not tile all windows. Check that two players are open in windowed mode.";
         };
         cards.AddHandler(Button.ClickEvent,new RoutedEventHandler(CardClick));
@@ -153,7 +154,26 @@ internal sealed class Dashboard {
         Btn("Tile").IsEnabled=Rows.Count>1;
         Text("Summary").Text=Rows.Count+" Roblox window"+(Rows.Count==1?"":"s")+"   ·   "+minimized+" minimized";
     }
-    void Refresh() { Update(Desktop.Scan()); }
+    internal void ShowConflict(uint pid) {
+        blocked=pid!=0;
+        Text("Hint").Text=blocked ?
+            "Roblox is still running in the background (PID "+pid+"). Wait for it to exit, then retry." :
+            "Windows could not reserve both locks. Check for another helper or an access restriction.";
+    }
+    void Refresh() {
+        Update(Desktop.Scan());
+        if (!blocked || locks.Active) return;
+        if (Rows.Count!=0) {
+            Text("Hint").Text="Close Roblox before starting this mode.";
+            return;
+        }
+        uint pid=Desktop.BackgroundPlayer();
+        if (pid!=0) ShowConflict(pid);
+        else {
+            blocked=false;
+            Text("Hint").Text="The Roblox process exited. Click Start to try again.";
+        }
+    }
     void CardClick(object sender,RoutedEventArgs e) {
         var b=e.OriginalSource as Button;
         if(b==null) return;
@@ -173,15 +193,18 @@ internal sealed class Dashboard {
                 s.Alias=field.Text.Replace("\r"," ").Replace("\n"," ").Replace("\t"," ").Trim();
                 s.Notify();
             },s.Alias);
+        Btn("UseLabel").Visibility=Visibility.Visible;
     }
     void Ask(string title,string message,string action,Action handler,string edit) {
+        Btn("UseLabel").Visibility=Visibility.Collapsed;
+        field.MaxLength=32;
         if(edit==null) field.Clear();
         confirm=handler;
         Text("Heading").Text=title;
         Text("Explanation").Text=message;
         Btn("Confirm").Content=action;
         Find<Border>("Field").Visibility=edit==null ? Visibility.Collapsed : Visibility.Visible;
-        Find<Grid>("Body").IsEnabled=Find<Border>("Footer").IsEnabled=false;
+        PageEnabled(false);
         Find<Grid>("Overlay").Visibility=Visibility.Visible;
         if(edit!=null) { field.Text=edit; field.Focus(); field.SelectAll(); }
         else Btn("Cancel").Focus();
@@ -189,8 +212,8 @@ internal sealed class Dashboard {
     void Dismiss() {
         confirm=null;
         Find<Grid>("Overlay").Visibility=Visibility.Collapsed;
-        Find<Grid>("Body").IsEnabled=Find<Border>("Footer").IsEnabled=true;
-        Btn("Mode").Focus();
+        PageEnabled(true);
+        if(Find<Grid>("AccountsPage").IsVisible) Btn("AddAccount").Focus(); else Btn("Mode").Focus();
     }
     internal void Accept() {
         var action=confirm;
@@ -208,10 +231,12 @@ internal sealed class Dashboard {
                 Text("Hint").Text="Close Roblox before starting. This mode may put your account at risk.";
             },null);
         } else if(Rows.Count!=0) {
+            blocked=true;
             Text("Hint").Text="Roblox is already open. Close all Roblox windows before starting this mode.";
         } else {
             Ask("Start multi-instance mode?","Roblox may restrict this behavior. Account safety is not guaranteed. You can use the window controls with this mode off.","Start",delegate {
-                if(!locks.Start()) { Text("Hint").Text="Could not reserve both locks. Close Roblox and other helpers, then retry."; return; }
+                if(!locks.Start()) { ShowConflict(Desktop.BackgroundPlayer()); return; }
+                blocked=false;
                 Btn("Mode").Content="Stop";
                 Text("State").Text="Active";
                 Text("Hint").Text="Keep this dashboard open. Launch games from the official Roblox website.";

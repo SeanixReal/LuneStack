@@ -10,7 +10,7 @@ try {
     elseif (!$OutFile) { $OutFile='OfflineMulti.exe' }
     $icon = Join-Path $PSScriptRoot "OfflineMulti.ico"
     & .\app\Icon.ps1 -Destination $icon
-    & $compiler /nologo "/win32icon:$icon" /platform:x64 /optimize+ /warnaserror+ /reference:System.Xaml.dll @refs "/out:$OutFile" /resource:app\Main.xaml,Main.xaml @options app\Desktop.cs app\Dashboard.cs
+    & $compiler /nologo "/win32icon:$icon" /platform:x64 /optimize+ /warnaserror+ /reference:System.Xaml.dll @refs "/out:$OutFile" /resource:app\Main.xaml,Main.xaml @options app\Desktop.cs app\Dashboard.cs app\Accounts.cs app\Launcher.cs
     if ($LASTEXITCODE) { throw 'Compilation failed' }
     Get-FileHash $OutFile
 } finally { if ($icon) { Remove-Item -LiteralPath $icon -ErrorAction SilentlyContinue }; Pop-Location }
