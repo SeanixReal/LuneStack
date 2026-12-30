@@ -37,7 +37,11 @@ import {
   initials,
   reconcile,
   markRequest,
+  editSession,
   existingRequest,
+  recoveryTargets,
+  closeForRecovery,
+  sameWindows,
   parsePlace,
   filterAccounts,
   key,
@@ -174,6 +178,90 @@ function Modal({ prompt, close }: { prompt: Prompt; close: () => void }) {
     </dialog>
   );
 }
+function RecoveryProfiles({
+  accounts,
+  rows,
+}: {
+  accounts: Account[];
+  rows: Session[];
+}) {
+  const [selected, select] = useState<string[]>([]);
+  const linked = rows.filter(
+    (r) => r.requestedBy && selected.includes(r.requestedBy),
+  );
+  const [issue, report] = useState("");
+  return (
+    <>
+      <p>Select only the profiles that need to rejoin.</p>
+      <div className="recovery-list">
+        {accounts.map((a) => {
+          const row = rows.find((r) => r.requestedBy === a.id);
+          return (
+            <div className="recovery-entry" key={a.id}>
+              <label className="tick">
+                <input
+                  type="checkbox"
+                  name="account"
+                  aria-label={"Recover " + a.label}
+                  value={a.id}
+                  checked={selected.includes(a.id)}
+                  onChange={(e) =>
+                    select(
+                      e.target.checked
+                        ? [...selected, a.id]
+                        : selected.filter((id) => id !== a.id),
+                    )
+                  }
+                />
+                <span>
+                  {a.label}
+                  <small>
+                    {a.embedded ? "Built-in" : "Edge"}
+                    {row ? " · PID " + row.pid : ""}
+                  </small>
+                </span>
+              </label>
+              {row && (
+                <button
+                  type="button"
+                  className="icon"
+                  title={"Focus " + a.label}
+                  onClick={() =>
+                    invoke("control", {
+                      pid: row.pid,
+                      window: row.window,
+                      action: "focus",
+                    }).catch((err) => report(String(err)))
+                  }
+                >
+                  <Focus />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {issue && <p role="alert">{issue}</p>}
+      {linked.length > 0 && (
+        <label key={selected.join(",")} className="tick close-selected">
+          <input type="checkbox" required name="closeLinked" />
+          Close{" "}
+          {linked.length === 1
+            ? "this window"
+            : "these " + linked.length + " windows"}{" "}
+          first (PID {linked.map((r) => r.pid).join(", ")}). This ends those
+          sessions.
+        </label>
+      )}
+      {selected.length > 1 && (
+        <label className="tick">
+          <input type="checkbox" name="step" />
+          Wait for my OK between launches
+        </label>
+      )}
+    </>
+  );
+}
 function App() {
   const [page, go] = useState(0);
   const [lib, setLib] = useState<Library>({ accounts: [], games: [] }),
@@ -193,8 +281,10 @@ function App() {
   const [modal, ask] = useState<Prompt | null>(null),
     [remaining, setRemaining] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [reviewing, review] = useState("");
   const pauseRef = useRef(false);
   const pause = (value: boolean) => {
+    if (!value) review("");
     pauseRef.current = value;
     setPaused(value);
   };
@@ -361,7 +451,7 @@ function App() {
   function rename(s: Session) {
     ask({
       title: "Edit nickname",
-      body: "Leave blank to reset.",
+      body: "A recovery link won’t change who’s signed in.",
       action: "Save",
       fields: [
         {
@@ -371,15 +461,34 @@ function App() {
           value: s.alias,
           choices: accounts.map((a) => a.label),
         },
+        {
+          name: "link",
+          label: "Recovery profile",
+          optional: true,
+          value: s.requestedBy ?? "",
+          options: Object.fromEntries([
+            ["", "Unlinked"],
+            ...accounts
+              .filter(
+                (a) =>
+                  !rows.some(
+                    (other) =>
+                      key(other) !== key(s) && other.requestedBy === a.id,
+                  ),
+              )
+              .map((a) => [a.id, a.label]),
+          ]),
+        },
       ],
-      submit: (f) =>
+      submit: async (f) => {
+        const current = await invoke<Snapshot>("snapshot");
+        if (!current.players.some((p) => key(p) === key(s)))
+          throw Error("Window closed. Check Sessions.");
+        const id = String(f.get("link") || "") || undefined;
         setRows((prev) =>
-          prev.map((p) =>
-            key(p) === key(s)
-              ? { ...p, alias: String(f.get("alias")).trim() }
-              : p,
-          ),
-        ),
+          editSession(prev, s, String(f.get("alias")).trim(), id),
+        );
+      },
     });
   }
   function mode() {
@@ -430,33 +539,15 @@ function App() {
   function recover() {
     if (remaining) return;
     const resolve = (form: FormData) => {
-      const a = accounts.find((item) => item.id === form.get("account"));
-      if (!a) throw Error("Choose a saved profile.");
-      return a;
+      const ids = new Set(form.getAll("account"));
+      const list = accounts.filter((a) => ids.has(a.id));
+      if (!list.length) throw Error("Choose at least one profile.");
+      return list;
     };
-    const needsMode = rows.length > 0;
     ask({
-      title: "Recover one session",
-      body: (
-        <>
-          {needsMode && !active
-            ? "Start multi-instance mode before opening another player."
-            : "Leave the disconnected game first. Check the username before relaunching."}
-        </>
-      ),
+      title: "Recover sessions",
+      body: <RecoveryProfiles accounts={accounts} rows={rows} />,
       fields: [
-        {
-          name: "account",
-          label: "Saved profile",
-          value: "",
-          options: Object.fromEntries([
-            ["", "Choose a profile"],
-            ...accounts.map((a) => [
-              a.id,
-              a.label + " · " + (a.embedded ? "Built-in" : "Edge"),
-            ]),
-          ]),
-        },
         {
           name: "place",
           label: "Saved game",
@@ -469,21 +560,47 @@ function App() {
       ],
       action: "Relaunch",
       preview: async (form) => {
+        const list = resolve(form);
+        if (list.length !== 1)
+          throw Error("Select one profile to check its username.");
         await invoke("open_account", {
-          id: resolve(form).id,
+          id: list[0].id,
           game: null,
           play: false,
         });
       },
       submit: async (form) => {
-        const a = resolve(form);
+        const list = resolve(form);
         const destination = games.find((g) => g.id === form.get("place"));
         if (!destination) throw Error("Save a game on the Games tab first.");
-        if (needsMode && !active)
-          throw Error(
-            "Start multi-instance mode before opening another player.",
-          );
-        await beginLaunch([a], destination, needsMode, active);
+        const initial = await invoke<Snapshot>("snapshot");
+        const needsMode = list.length > 1 || initial.players.length > 0;
+        if (needsMode && !initial.active)
+          throw Error("Start multi-instance mode first.");
+        if (!sameWindows(rows, initial.players))
+          throw Error("Windows changed. Reopen Recover.");
+        const linked = recoveryTargets(rows, list);
+        if (linked.length && !form.has("closeLinked"))
+          throw Error("Confirm which windows to close first.");
+        const keep = await closeForRecovery(
+          initial.players,
+          linked,
+          (row) =>
+            invoke("control", {
+              pid: row.pid,
+              window: row.window,
+              action: "close",
+            }),
+          async () => (await invoke<Snapshot>("snapshot")).players,
+        );
+        await beginLaunch(
+          list,
+          destination,
+          needsMode,
+          initial.active,
+          form.has("step"),
+          keep,
+        );
       },
     });
   }
@@ -491,14 +608,35 @@ function App() {
     if (!list.length || remaining) return;
     const needsMode = list.length > 1 || rows.length > 0;
     ask({
-      title: all ? "Launch all accounts?" : "Launch selected accounts?",
+      title:
+        list.length === 1
+          ? "Launch via " + list[0].label + "?"
+          : all
+            ? "Launch all accounts?"
+            : "Launch selected accounts?",
+      preview:
+        list.length === 1
+          ? async () => {
+              await invoke("open_account", {
+                id: list[0].id,
+                game: null,
+                play: false,
+              });
+            }
+          : undefined,
       body: (
         <>
           <strong>{destination.name}</strong>
-          <p>
-            {list.length} account{list.length === 1 ? "" : "s"} ·{" "}
-            {list.map((a) => a.label).join(" · ")}
-          </p>
+          {list.length === 1 ? (
+            <p>
+              {list[0].embedded ? "Built-in" : "Edge"} profile · Check the
+              Roblox username if unsure.
+            </p>
+          ) : (
+            <p>
+              {list.length} profiles · {list.map((a) => a.label).join(" · ")}
+            </p>
+          )}
           Launching an active account can disconnect it.
           {needsMode && !active && (
             <p>This starts multi-instance mode. Your account may be at risk.</p>
@@ -514,8 +652,13 @@ function App() {
     destination: Game,
     needsMode: boolean,
     expectedActive: boolean,
+    step = false,
+    keep?: Snapshot["players"],
   ) {
     const initial = await invoke<Snapshot>("snapshot");
+    if (keep && !sameWindows(keep, initial.players))
+      throw Error("Players changed. Check Sessions.");
+    let expected = initial.players;
     const duplicate = existingRequest(rows, initial.players, list);
     if (duplicate)
       throw Error(duplicate.label + " already has an open player.");
@@ -536,6 +679,8 @@ function App() {
             snapshot = await invoke<Snapshot>("snapshot");
         }
         if (abort.signal.aborted) return;
+        if (!sameWindows(expected, snapshot.players))
+          throw Error("Players changed. Review Sessions before continuing.");
         if ((needsMode || snapshot.players.length) && !snapshot.active)
           throw Error("Multi-instance mode is off. Queue stopped.");
         status(
@@ -549,8 +694,14 @@ function App() {
           isPaused,
         );
         if (found && !abort.signal.aborted) {
+          expected = [...snapshot.players, found];
           setRows((prev) => markRequest(prev, found, a.id));
-          status("Requested via " + a.label + " · PID " + found.pid);
+          if (step && a !== list[list.length - 1]) {
+            review("Check " + a.label + " in Roblox");
+            pause(true);
+            return;
+          }
+          status("");
         }
       },
       progress,
@@ -680,12 +831,14 @@ function App() {
             <div className="warning queue" role="status">
               <div className="grow">
                 <strong>
-                  {paused ? "Queue paused" : launchStatus || "Launch queue"} ·{" "}
-                  {remaining} remaining
+                  {paused
+                    ? reviewing || "Queue paused"
+                    : launchStatus || "Launch queue"}{" "}
+                  · {remaining} remaining
                 </strong>
                 <small>
                   {paused
-                    ? "Finish verification on Roblox, then resume."
+                    ? "Resume when the right account is in game."
                     : "Pause for CAPTCHA or sign-in."}
                 </small>
               </div>
@@ -719,7 +872,7 @@ function App() {
                   className="recover"
                   title={
                     accounts.length && games.length
-                      ? "Recover one session"
+                      ? "Recover sessions"
                       : "Save a profile and game first"
                   }
                   aria-label="Recover"
@@ -797,16 +950,20 @@ function App() {
                             className="source"
                             title={
                               profile
-                                ? "Launch request only. Verify your username in Roblox."
-                                : undefined
+                                ? "Recovery profile only. Verify the username in Roblox."
+                                : "Use the pencil to link a recovery profile."
                             }
                           >
                             PID {s.pid}
-                            {profile ? " · via " + profile.label : ""}
+                            {profile
+                              ? (s.manualLink ? " · linked to " : " · via ") +
+                                profile.label
+                              : " · Unlinked"}
                           </small>
                         </div>
                         <button
                           className="icon"
+                          disabled={!!remaining}
                           title="Edit nickname"
                           onClick={() => rename(s)}
                         >

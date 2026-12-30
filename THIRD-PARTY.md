@@ -1,4 +1,4 @@
-# LuneStack 0.5.1 third-party notices
+# LuneStack 0.5.2 third-party notices
 
 The Windows GNU package includes Microsoft WebView2Loader.dll from webview2-com-sys, signed by Microsoft. The separately installed WebView2 runtime is governed by Microsoft terms. See https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution and https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy.
 

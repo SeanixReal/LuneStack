@@ -121,6 +121,14 @@ pub fn control(pid: u32, window: usize, action: &str) -> Result<()> {
                     return Err("Windows blocked focus. Select the player in the taskbar.".into());
                 }
             }
+            "close" => {
+                // Ask only the selected player to exit normally. Never terminate a process.
+                let mut owner = 0;
+                GetWindowThreadProcessId(h, &mut owner);
+                if owner != p.pid || PostMessageW(h, WM_CLOSE, 0, 0) == 0 {
+                    return Err("Could not request a normal close. Check Sessions.".into());
+                }
+            }
             "minimize" => {
                 ShowWindowAsync(h, SW_MINIMIZE);
             }

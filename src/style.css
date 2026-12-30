@@ -732,3 +732,55 @@ p[role="alert"] {
 .queue button {
   margin-left: 0;
 }
+
+dialog:has(.recovery-list) {
+  max-height: 94vh;
+  overflow: auto;
+}
+.body:has(.recovery-list) {
+  max-height: none;
+  overflow: visible;
+}
+.recovery-list {
+  max-height: clamp(100px, calc(90vh - 340px), 270px);
+  overflow: auto;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.recovery-entry {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  gap: 10px;
+}
+.recovery-entry + .recovery-entry {
+  border-top: 1px solid var(--line);
+}
+dialog .tick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: white;
+  cursor: pointer;
+  margin: 10px 0;
+  flex: 1;
+}
+dialog .tick input {
+  margin: 0;
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  cursor: pointer;
+}
+.tick small {
+  display: block;
+  color: var(--text);
+  font-weight: 400;
+  font-size: 12px;
+}
+dialog .close-selected {
+  color: #ffcf99;
+}
