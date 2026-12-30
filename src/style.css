@@ -25,13 +25,13 @@ svg {
   stroke-width: 1.85;
 }
 #app {
-  --bg: #101017;
-  --panel: #1b1b28;
-  --side: #171521;
-  --a: #ac91ff;
-  --fill: #7551dc;
+  --bg: #090e1e;
+  --panel: #151b32;
+  --side: #10162b;
+  --a: #a6afff;
+  --fill: #545bd2;
   --ink: white;
-  --text: #b2aec4;
+  --text: #b5bfdc;
   --line: #ffffff19;
   --soft: color-mix(in srgb, var(--a) 13%, var(--panel));
   --border: color-mix(in srgb, var(--a) 38%, var(--panel));
@@ -45,23 +45,6 @@ svg {
       transparent
     ),
     var(--bg);
-}
-#app[data-theme="1"] {
-  --bg: #0d1213;
-  --panel: #162122;
-  --side: #10191b;
-  --a: #50e8b3;
-  --fill: #45e4b1;
-  --ink: #06251f;
-  --text: #adbfbd;
-}
-#app[data-theme="2"] {
-  --bg: #101321;
-  --panel: #1c243c;
-  --side: #121930;
-  --a: #83baff;
-  --fill: #316bf1;
-  --text: #b1bfd9;
 }
 button,
 label.drop,
@@ -196,13 +179,7 @@ footer {
   gap: 10px;
 }
 aside {
-  background:
-    radial-gradient(
-      130% 40% at 0 93%,
-      color-mix(in srgb, var(--fill) 22%, transparent),
-      transparent
-    ),
-    var(--side);
+  background: var(--side);
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
@@ -218,65 +195,10 @@ aside {
   gap: 12px;
 }
 .logo {
-  width: 33px;
-  height: 37px;
-  display: flex;
-  position: relative;
+  width: 38px;
+  height: 38px;
+  background: url(./lunestack.svg) no-repeat center/contain;
   pointer-events: none;
-}
-.logo i {
-  position: absolute;
-  width: 19px;
-  height: 23px;
-  border-radius: 3px;
-  transform: skewY(-29deg);
-  left: 1px;
-  top: 5px;
-  background: linear-gradient(140deg, #b0ffec, #319d92);
-  box-shadow:
-    inset 0 0 0 1px #ffffff66,
-    0 2px 6px #11092288;
-}
-.logo i:nth-child(2) {
-  left: 8px;
-  top: 9px;
-  background: linear-gradient(140deg, #ffc6ad, #e97878);
-}
-.logo i:last-child {
-  left: 15px;
-  top: 13px;
-  background: linear-gradient(140deg, #d4beff, #7440e4);
-}
-[data-theme="1"] .logo i {
-  box-shadow: none;
-  background: none;
-  border: 3px solid var(--a);
-  height: 19px;
-  width: 24px;
-  transform: skewY(-15deg);
-}
-[data-theme="1"] .logo i:nth-child(2) {
-  display: none;
-}
-[data-theme="1"] .logo i:last-child {
-  left: 10px;
-}
-[data-theme="2"] .logo i {
-  height: 28px;
-  width: 12px;
-  transform: skewX(-22deg);
-  background: linear-gradient(#91d5ff, #225aff);
-  border-radius: 5px;
-  top: 5px;
-}
-[data-theme="2"] .logo i:nth-child(2) {
-  transform: skewX(18deg);
-  left: 11px;
-  top: 5px;
-}
-[data-theme="2"] .logo i:last-child {
-  left: 21px;
-  top: 5px;
 }
 .eyebrow {
   font-size: 10px;
@@ -331,39 +253,19 @@ p,
   font-size: 13px;
   line-height: 1.55;
 }
-.themes {
-  padding-bottom: 21px;
-}
-.themes .flex {
-  margin-left: 10px;
-  gap: 7px;
-}
-.swatch {
-  border-radius: 100%;
-  width: 19px;
-  height: 19px;
-  padding: 0;
-  background: #9675ff !important;
-  box-shadow: 0 0 0 2px var(--side);
-}
-.swatch:nth-child(2) {
-  background: #45e4b1 !important;
-}
-.swatch:nth-child(3) {
-  background: #508aff !important;
-}
-.swatch[aria-pressed="true"] {
-  outline: 1px solid var(--a);
-  outline-offset: 2px;
-}
-.swatch svg {
-  color: #111;
-  width: 13px;
-  stroke-width: 3;
-}
-.themes small {
-  font-size: 12px;
-  margin-left: 3px;
+.moonrise {
+  height: 165px;
+  margin-inline: -14px;
+  background:
+    linear-gradient(
+      180deg,
+      var(--side),
+      transparent 42%,
+      transparent 75%,
+      var(--side)
+    ),
+    url(./moonrise.png) 79% center/cover;
+  opacity: 0.88;
 }
 .mode {
   padding: 20px 7px 22px;
@@ -566,6 +468,7 @@ article:hover {
   font-size: 14px;
 }
 .empty .land {
+  background: url(./moonrise.png) center/cover;
   padding: 0;
 }
 .toolbar {
@@ -710,7 +613,8 @@ dialog label {
   font-size: 13px;
   margin: 15px 0;
 }
-dialog select, dialog input {
+dialog select,
+dialog input {
   display: block;
   width: 100%;
   margin-top: 7px;
@@ -769,9 +673,6 @@ p[role="alert"] {
   .mode {
     padding-inline: 2px;
   }
-  .themes .flex {
-    margin-left: 4px;
-  }
   .batch {
     gap: 6px;
     padding: 9px;
@@ -803,9 +704,6 @@ p[role="alert"] {
   }
   .tag {
     padding-inline: 4px;
-  }
-  .themes small {
-    font-size: 11px;
   }
   .toolbar {
     gap: 6px;

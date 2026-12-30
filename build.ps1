@@ -14,18 +14,16 @@ try {
     if ($LASTEXITCODE) {throw "Tauri build failed."}
     $out=Join-Path $PSScriptRoot "release"
     New-Item -ItemType Directory -Force $out | Out-Null
-    $items=@("OfflineMulti.exe","README.md","THIRD-PARTY.md")
+    $items=@("LuneStack.exe","LICENSE","THIRD-PARTY.md")
     if ($hostTriple.EndsWith("gnu")) {
         $loader=Get-ChildItem src-tauri/target/release/build -Recurse -Filter WebView2Loader.dll | Where-Object { $_.Directory.Name -eq "x64" } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if (!$loader -or (Get-AuthenticodeSignature -LiteralPath $loader.FullName).Status -ne "Valid") {throw "Missing or unverified Microsoft WebView2 loader."}
         Copy-Item -LiteralPath $loader.FullName -Destination $out
         $items+="WebView2Loader.dll"
     }
-    Copy-Item src-tauri/target/release/offline-multi.exe "$out/OfflineMulti.exe"
-    Copy-Item README.md,THIRD-PARTY.md -Destination $out
-    Copy-Item -LiteralPath docs -Destination $out -Recurse -Force
-    $items+="docs"
+    Copy-Item src-tauri/target/release/lunestack.exe "$out/LuneStack.exe"
+    Copy-Item LICENSE,THIRD-PARTY.md -Destination $out
     $files=$items | ForEach-Object { Join-Path $out $_ }
-    Compress-Archive -LiteralPath $files -DestinationPath "$out/OfflineMulti-Windows-x64.zip" -Force
-    Get-FileHash "$out/OfflineMulti-Windows-x64.zip"
+    Compress-Archive -LiteralPath $files -DestinationPath "$out/LuneStack-Windows-x64.zip" -Force
+    Get-FileHash "$out/LuneStack-Windows-x64.zip"
 } finally { Pop-Location }

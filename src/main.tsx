@@ -24,8 +24,6 @@ import {
   Trash2,
   ExternalLink,
   ArrowRight,
-  Check,
-  Palette,
   AlertTriangle,
   LayoutGrid,
   ChevronDown,
@@ -50,7 +48,6 @@ const pages = [
   { name: "Accounts", icon: Users },
   { name: "Games", icon: Gamepad2 },
 ];
-const themes = ["Dusk Layers", "Signal", "Orbit"];
 const win = getCurrentWindow();
 type Prompt = {
   title: string;
@@ -150,10 +147,7 @@ function Modal({ prompt, close }: { prompt: Prompt; close: () => void }) {
   );
 }
 function App() {
-  const [page, go] = useState(0),
-    [theme, setTheme] = useState(() =>
-      Math.max(0, themes.indexOf(localStorage.getItem("theme") || "")),
-    );
+  const [page, go] = useState(0);
   const [lib, setLib] = useState<Library>({ accounts: [], games: [] }),
     { accounts, games } = lib;
   const [rows, setRows] = useState<Session[]>([]),
@@ -476,7 +470,7 @@ function App() {
     action: () => void,
   ) => (
     <div className="empty">
-      <div className="land" data-art={theme === 1 ? 1 : theme === 2 ? 3 : 0} />
+      <div className="land" />
       <section>
         <h2>{title}</h2>
         <p>{desc}</p>
@@ -488,15 +482,11 @@ function App() {
     </div>
   );
   return (
-    <div id="app" data-theme={theme}>
+    <div id="app">
       <aside>
         <div className="brand" data-tauri-drag-region>
-          <span className="logo">
-            <i />
-            <i />
-            <i />
-          </span>
-          Offline Multi
+          <span className="logo" aria-hidden="true" />
+          LuneStack
         </div>
         <div className="eyebrow">Workspace</div>
         <nav>
@@ -513,30 +503,7 @@ function App() {
           ))}
         </nav>
         <div className="spacer" />
-        <div className="themes">
-          <div className="eyebrow">
-            <Palette />
-            Appearance
-          </div>
-          <div className="flex">
-            {themes.map((t, i) => (
-              <button
-                key={t}
-                title={t}
-                aria-label={t}
-                aria-pressed={theme === i}
-                className="swatch"
-                onClick={() => {
-                  setTheme(i);
-                  localStorage.setItem("theme", t);
-                }}
-              >
-                {i === theme && <Check />}
-              </button>
-            ))}
-            <small>{themes[theme]}</small>
-          </div>
-        </div>
+        <div className="moonrise" aria-hidden="true" />
         <div className="mode">
           <strong>Multi-instance mode</strong>
           <div className="flex">

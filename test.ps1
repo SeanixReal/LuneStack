@@ -10,5 +10,5 @@ try {
         npm run screens
         if ($LASTEXITCODE) {throw "Dashboard preview tests failed"}
     }
-    if ($Smoke) { .\tests\smoke.ps1 -File .\release\OfflineMulti.exe }
+    if ($Smoke) { .\tests\smoke.ps1 -File .\release\LuneStack.exe }
 } finally { Pop-Location }

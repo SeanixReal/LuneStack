@@ -13,7 +13,7 @@ const accounts = ["Blue", "Azure", "Sky"].map((label, i) => ({
   favorite: i === 0,
   embedded: true,
 }));
-describe("Offline Multi", () => {
+describe("LuneStack", () => {
   it("retains aliases across status and order changes, never reuses a closed identity", () => {
     const a = { pid: 10, window: 40, minimized: false },
       b = { ...a, pid: 20 };

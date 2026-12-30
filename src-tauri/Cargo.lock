@@ -1587,6 +1587,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "lunestack"
+version = "0.5.0"
+dependencies = [
+ "serde",
+ "tauri",
+ "tauri-build",
+ "uuid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "markup5ever"
 version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1930,17 +1941,6 @@ dependencies = [
  "objc2-app-kit",
  "objc2-core-foundation",
  "objc2-foundation",
-]
-
-[[package]]
-name = "offline-multi"
-version = "0.5.0"
-dependencies = [
- "serde",
- "tauri",
- "tauri-build",
- "uuid",
- "windows-sys 0.61.2",
 ]
 
 [[package]]

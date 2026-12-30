@@ -1,11 +1,11 @@
-# Generate the executable icon from the same three layers as the title bar.
+# Render the LuneStack crescent and layers from src/lunestack.svg.
 param([string]$Destination)
 Add-Type -AssemblyName System.Drawing
 $buffer = [System.IO.MemoryStream]::new()
 $bitmap = [System.Drawing.Bitmap]::new(256,256)
 $canvas = [System.Drawing.Graphics]::FromImage($bitmap)
 $shape = [System.Drawing.Drawing2D.GraphicsPath]::new()
-$purple = [System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml('#191626'))
+$purple = [System.Drawing.SolidBrush]::new([System.Drawing.ColorTranslator]::FromHtml('#10162B'))
 $line = [System.Drawing.Pen]::new([System.Drawing.Color]::White,14)
 try {
     $canvas.SmoothingMode = 'AntiAlias'
@@ -15,19 +15,18 @@ try {
     $shape.AddArc(4,120,132,132,90,90)
     $shape.CloseFigure()
     $canvas.FillPath($purple,$shape)
-    $colors = @(@('#B0FFEC','#319D92'),@('#FFC6AD','#E97878'),@('#D4BEFF','#7440E4'))
-    for ($i=0;$i -lt 3;$i++){
-        $x=42+$i*35
-        $y=37+$i*20
-        $points=[Drawing.Point[]]@([Drawing.Point]::new($x,($y+51)),[Drawing.Point]::new(($x+101),$y),[Drawing.Point]::new(($x+101),($y+96)),[Drawing.Point]::new($x,($y+147)))
-        $gradient=[Drawing.Drawing2D.LinearGradientBrush]::new([Drawing.Rectangle]::new($x,$y,103,149),[Drawing.ColorTranslator]::FromHtml($colors[$i][0]),[Drawing.ColorTranslator]::FromHtml($colors[$i][1]),55.0)
-        $line.Color=[Drawing.Color]::FromArgb(130,240,240,255)
-        $line.Width=3
-        $line.LineJoin='Round'
-        $canvas.FillPolygon($gradient,$points)
-        $canvas.DrawPolygon($line,$points)
-        $gradient.Dispose()
-    }
+    $shape.Reset()
+    $shape.AddBezier(149,22,-15,10,-17,245,141,235)
+    $shape.AddBezier(141,235,188,232,221,205,235,169)
+    $shape.AddBezier(235,169,137,249,24,98,149,22)
+    $shape.CloseFigure()
+    $gradient=[Drawing.Drawing2D.LinearGradientBrush]::new([Drawing.Rectangle]::new(0,0,256,256),[Drawing.ColorTranslator]::FromHtml("#F4F6FF"),[Drawing.ColorTranslator]::FromHtml("#898EFF"),60.0)
+    $canvas.FillPath($gradient,$shape)
+    $gradient.Dispose()
+    $purple.Color=[Drawing.ColorTranslator]::FromHtml("#888AFD")
+    $canvas.FillPolygon($purple,[Drawing.Point[]]@("95,135","121,122","164,141","207,122","233,135","164,168"))
+    $purple.Color=[Drawing.ColorTranslator]::FromHtml("#C4CAFF")
+    $canvas.FillPolygon($purple,[Drawing.Point[]]@("95,102","164,69","233,102","164,134"))
     $bitmap.Save($buffer,[System.Drawing.Imaging.ImageFormat]::Png)
     $writer=[System.IO.BinaryWriter]::new([System.IO.File]::Create($Destination))
     try {
@@ -41,6 +40,6 @@ try {
     $bitmap.Dispose()
     $shape.Dispose()
     $purple.Dispose()
-    $line.Dispose()
+
     $buffer.Dispose()
 }

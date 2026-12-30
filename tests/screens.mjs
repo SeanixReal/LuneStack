@@ -135,11 +135,9 @@ try {
   await click("Open pages");
   await page.getByRole("dialog").getByText("Alpine Valley").waitFor();
   await click("Cancel");
-  await click("Signal");
   await page.setViewportSize({ width: 760, height: 540 });
   await shot("small");
   await page.setViewportSize({ width: 1120, height: 760 });
-  await click("Orbit");
   await page.getByRole("button", { name: /Games 4/ }).click();
   await shot("games");
   await click("Choose accounts");
@@ -162,11 +160,10 @@ try {
         : old(name, args);
   });
   await page.getByText("No open sessions").waitFor();
-  await click("Dusk Layers");
   await shot("empty");
   assert.deepEqual(errors, []);
   console.log(
-    "Session rename, theme, account selection, game destination and empty state passed",
+    "Session rename, profile choice, account selection, game destination and empty state passed",
   );
 } finally {
   await browser.close();

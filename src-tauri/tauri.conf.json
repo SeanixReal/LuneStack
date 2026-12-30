@@ -1,5 +1,5 @@
 {
-  "productName": "Offline Multi",
+  "productName": "LuneStack",
   "version": "0.5.0",
   "identifier": "local.offlinemulti.desktop",
   "build": {
@@ -9,7 +9,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Offline Multi",
+        "title": "LuneStack",
         "width": 1120,
         "height": 760,
         "minWidth": 760,

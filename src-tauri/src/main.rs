@@ -72,5 +72,5 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("Offline Multi failed to start");
+        .expect("LuneStack failed to start");
 }
