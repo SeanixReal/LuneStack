@@ -1,14 +1,16 @@
-param([switch]$TestLocks)
+param([switch]$Test,[string]$OutFile)
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-    $flags = @()
-    $out = 'OfflineMulti.exe'
-    if ($TestLocks) { $flags += '-DTEST_LOCKS'; $out = 'TestLocks.exe' }
-    windres ui.rc -O coff -o ui.o
-    if ($LASTEXITCODE) { throw 'Resource compilation failed' }
-    gcc @flags -Wall -Wextra -Werror -Os -nostdlib -mwindows -s '-Wl,--entry,entry,--nxcompat,--dynamicbase,--high-entropy-va,--no-insert-timestamp' main.c ui.o -luser32 -lkernel32 -o $out
+    $framework = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+    $compiler = Join-Path $framework csc.exe
+    $refs = 'WindowsBase','PresentationCore','PresentationFramework' | ForEach-Object { "/reference:$framework\WPF\$_.dll" }
+    $options = @('/target:winexe')
+    if ($Test) { $options = @('/target:exe','/define:TEST','app\Tests.cs'); $OutFile='Tests.exe' }
+    elseif (!$OutFile) { $OutFile='OfflineMulti.exe' }
+    $icon = Join-Path $PSScriptRoot "OfflineMulti.ico"
+    & .\app\Icon.ps1 -Destination $icon
+    & $compiler /nologo "/win32icon:$icon" /platform:x64 /optimize+ /warnaserror+ /reference:System.Xaml.dll @refs "/out:$OutFile" /resource:app\Main.xaml,Main.xaml @options app\Desktop.cs app\Dashboard.cs
     if ($LASTEXITCODE) { throw 'Compilation failed' }
-    Remove-Item -LiteralPath ui.o
-    Get-FileHash $out
-} finally { Pop-Location }
+    Get-FileHash $OutFile
+} finally { if ($icon) { Remove-Item -LiteralPath $icon -ErrorAction SilentlyContinue }; Pop-Location }
