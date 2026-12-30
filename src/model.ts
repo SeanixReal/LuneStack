@@ -3,6 +3,7 @@ export type Account = {
   label: string;
   group: string;
   favorite: boolean;
+  embedded: boolean;
 };
 export type Game = { id: string; name: string };
 export type Library = { accounts: Account[]; games: Game[] };
@@ -90,7 +91,7 @@ export async function waitForPlayer(
   }
   if (!signal.aborted)
     throw Error(
-      "No new player detected. Check Edge for a prompt, or open the regular game page.",
+      "No new player detected. Check the Roblox window for a prompt, or open the regular game page.",
     );
 }
 export function startQueue(

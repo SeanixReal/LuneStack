@@ -11,6 +11,7 @@ const accounts = ["Blue", "Azure", "Sky"].map((label, i) => ({
   label,
   group: i === 2 ? "" : "Team",
   favorite: i === 0,
+  embedded: true,
 }));
 describe("Offline Multi", () => {
   it("retains aliases across status and order changes, never reuses a closed identity", () => {

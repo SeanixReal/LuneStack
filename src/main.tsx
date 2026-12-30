@@ -64,6 +64,7 @@ type Prompt = {
     optional?: boolean;
     long?: boolean;
     choices?: string[];
+    options?: Record<string, string>;
     locked?: boolean;
   }[];
   submit: (form: FormData) => Promise<void> | void;
@@ -103,16 +104,26 @@ function Modal({ prompt, close }: { prompt: Prompt; close: () => void }) {
         {prompt.fields?.map((f) => (
           <label key={f.name}>
             {f.label}
-            <input
-              autoComplete="off"
-              placeholder={f.optional ? "Optional" : ""}
-              required={!f.optional}
-              name={f.name}
-              maxLength={f.long ? 512 : 32}
-              defaultValue={f.value}
-              readOnly={f.locked}
-              list={f.choices ? f.name + "-choices" : undefined}
-            />
+            {f.options ? (
+              <select name={f.name} defaultValue={f.value}>
+                {Object.entries(f.options).map(([key, text]) => (
+                  <option key={key} value={key}>
+                    {text}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                autoComplete="off"
+                placeholder={f.optional ? "Optional" : ""}
+                required={!f.optional}
+                name={f.name}
+                maxLength={f.long ? 512 : 32}
+                defaultValue={f.value}
+                readOnly={f.locked}
+                list={f.choices ? f.name + "-choices" : undefined}
+              />
+            )}
             {f.choices && (
               <datalist id={f.name + "-choices"}>
                 {f.choices.map((c) => (
@@ -237,7 +248,7 @@ function App() {
     ask({
       title: a ? "Edit account" : "Add account",
       action: a ? "Save changes" : "Add account",
-      body: "Use a label, never a password or cookie. Open the account to sign in on roblox.com in its own Edge window.",
+      body: "Enter a nickname here. Sign in or sign up only on Roblox. Switching browsers uses separate storage and requires a fresh sign-in.",
       fields: [
         { name: "label", label: "Account label", value: a?.label },
         {
@@ -247,15 +258,47 @@ function App() {
           optional: true,
           choices: groups,
         },
+        {
+          name: "profile",
+          label: "Browser",
+          value: a && !a.embedded ? "edge" : "embedded",
+          options: {
+            embedded: "Built-in window (WebView2)",
+            edge: "Microsoft Edge",
+          },
+        },
+        {
+          name: "entry",
+          label: "After saving",
+          value: a ? "save" : "login",
+          options: {
+            login: "Sign in on Roblox",
+            signup: "Sign up on Roblox",
+            save: "Save only",
+          },
+        },
       ],
       submit: async (f) => {
-        await update("save_account", {
+        const data = await invoke<Library>("save_account", {
           id: a?.id ?? null,
           label: f.get("label"),
           group: f.get("group"),
           favorite: a?.favorite ?? false,
+          embedded: f.get("profile") === "embedded",
         });
+        setLib(data);
         clearFilters();
+        const entry = f.get("entry");
+        const saved = data.accounts.find(
+          (item) => item.label === String(f.get("label")).trim(),
+        );
+        if (saved && entry !== "save") {
+          try {
+            await invoke("open_account", { id: saved.id, entry });
+          } catch (err) {
+            fail("Label saved. " + String(err));
+          }
+        }
       },
     });
   }
@@ -330,11 +373,7 @@ function App() {
         { accounts: list, game: target?.id ?? null },
         async (a, id) => {
           await invoke("open_account", { id: a.id, game: id });
-          notify(
-            "Opening " +
-              a.label +
-              " in Edge. Verify the account before playing.",
-          );
+          notify("Opening " + a.label + ". Verify the account before playing.");
         },
         progress,
         fail,
@@ -343,7 +382,7 @@ function App() {
     if (!batch) begin();
     else
       ask({
-        title: "Open " + list.length + " in Edge?",
+        title: "Open " + list.length + " profiles?",
         body: (
           <>
             <strong>{target?.name || "Roblox home"}</strong>
@@ -367,8 +406,8 @@ function App() {
             {list.length} account{list.length === 1 ? "" : "s"} ·{" "}
             {list.map((a) => a.label).join(" · ")}
           </p>
-          Roblox will request a launch in each signed-in Edge window. Confirm
-          any browser prompts yourself.
+          Roblox will request a launch in each signed-in profile. Confirm any
+          browser prompts yourself.
           {needsMode && !active && (
             <p>
               This will start multi-instance mode. Close Roblox first. Roblox
@@ -395,9 +434,7 @@ function App() {
             if ((needsMode || snapshot.players.length) && !snapshot.active)
               throw Error("Multi-instance mode is off. Queue stopped.");
             status(
-              "Waiting for " +
-                a.label +
-                " · Check Edge for an Open Roblox prompt.",
+              "Waiting for " + a.label + " · Check for an Open Roblox prompt.",
             );
             await invoke("open_account", { id: a.id, game: id, play: true });
             const pid = await waitForPlayer(
@@ -527,8 +564,9 @@ function App() {
                     groups and games stay on this PC. Microsoft WebView2 renders
                     this interface and may send diagnostics to Microsoft.
                     <p>
-                      Open launches roblox.com in separate Edge storage. Offline
-                      Multi never reads passwords or cookies. Forgetting a label
+                      Roblox opens in a separate WebView2 or Edge profile per
+                      label. The browser stores sign-in data. The dashboard
+                      never asks for passwords or cookies. Forgetting a label
                       leaves browser data on disk.
                     </p>
                   </>
@@ -605,7 +643,7 @@ function App() {
                     rows.filter((r) => r.minimized).length +
                     " minimized"
                   : page === 1
-                    ? "Local labels with separate Edge sign-ins"
+                    ? "Local labels with separate Roblox sign-ins"
                     : "Your saved Roblox places"}
               </p>
             </div>
@@ -710,7 +748,7 @@ function App() {
             (!accounts.length ? (
               empty(
                 "Set up your first account",
-                "Add a local label, then open Roblox in Edge to sign in. Offline Multi never asks for a password or cookie.",
+                "Add a local label, then sign in or sign up on Roblox.",
                 "Add your first label",
                 () => edit(),
               )
@@ -821,13 +859,19 @@ function App() {
                         <button
                           className="soft"
                           disabled={remaining > 0}
+                          title={
+                            a.embedded
+                              ? "Open in built-in window"
+                              : "Open in Edge"
+                          }
                           onClick={() => launch([a])}
                         >
                           <ExternalLink />
                           Open
                         </button>
                         <button
-                          title="Edit label and group"
+                          disabled={remaining > 0}
+                          title="Edit account or sign in"
                           className="icon"
                           onClick={() => edit(a)}
                         >
@@ -840,7 +884,7 @@ function App() {
                           onClick={() =>
                             ask({
                               title: "Forget " + a.label + "?",
-                              body: "Sign out on Roblox in this Edge window first. Forget removes the shortcut only. Browser data and signed-in sessions may remain on this PC.",
+                              body: "Sign out of Roblox in each browser you used first. Forget removes the shortcut only. Browser data and signed-in sessions may remain on this PC.",
                               action: "Forget",
                               danger: true,
                               submit: () => update("forget", { id: a.id }),

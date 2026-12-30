@@ -41,6 +41,7 @@ try {
         label,
         group: ["Team A", "Team A", "Team B", "Reserve", "Studio", "Team B"][i],
         favorite: i < 2,
+        embedded: i % 2 === 0,
         id: String(i),
       })),
       games: [
@@ -59,7 +60,8 @@ try {
       },
       transformCallback: () => 1,
       invoke: async (name, args) => {
-        if (name === "snapshot") return { players: [...players], background: [], active };
+        if (name === "snapshot")
+          return { players: [...players], background: [], active };
         if (name === "open_account") {
           window.requests.push(args);
           if (args.play)
@@ -116,6 +118,14 @@ try {
   await page.getByLabel("Select Main").check();
   await page.getByLabel("Destination").selectOption("13000");
   await shot("accounts");
+  await click("Add account");
+  assert.equal(await page.getByLabel("Browser").inputValue(), "embedded");
+  await page.getByLabel("After saving").selectOption("signup");
+  await shot("profile");
+  await click("Cancel");
+  await page.getByTitle("Edit account or sign in").nth(1).click();
+  assert.equal(await page.getByLabel("Browser").inputValue(), "edge");
+  await click("Cancel");
   await click("Launch selected");
   await page.getByRole("button", { name: "Launch 2", exact: true }).waitFor();
   await click("Cancel");
