@@ -51,6 +51,7 @@ try {
       ].map((name, i) => ({ name, id: String(13000 + i) })),
     };
     let active = false;
+    window.requests = [];
     window.__TAURI_INTERNALS__ = {
       metadata: {
         currentWindow: { label: "main" },
@@ -58,7 +59,17 @@ try {
       },
       transformCallback: () => 1,
       invoke: async (name, args) => {
-        if (name === "snapshot") return { players, background: [], active };
+        if (name === "snapshot") return { players: [...players], background: [], active };
+        if (name === "open_account") {
+          window.requests.push(args);
+          if (args.play)
+            players.push({
+              pid: 30000 + players.length,
+              window: 9000 + players.length,
+              minimized: false,
+            });
+          return;
+        }
         if (name === "library") return library;
         if (name === "set_mode") {
           active = args.enabled;
@@ -105,7 +116,13 @@ try {
   await page.getByLabel("Select Main").check();
   await page.getByLabel("Destination").selectOption("13000");
   await shot("accounts");
-  await click("Open selected");
+  await click("Launch selected");
+  await page.getByRole("button", { name: "Launch 2", exact: true }).waitFor();
+  await click("Cancel");
+  await click("Launch all");
+  await page.getByRole("button", { name: "Launch 6", exact: true }).waitFor();
+  await click("Cancel");
+  await click("Open pages");
   await page.getByRole("dialog").getByText("Alpine Valley").waitFor();
   await click("Cancel");
   await click("Signal");
@@ -117,6 +134,15 @@ try {
   await shot("games");
   await click("Choose accounts");
   await page.getByLabel("Destination").waitFor();
+  await click("Launch selected");
+  await click("Launch 2");
+  await page.waitForFunction(() => window.requests.length === 2, null, {
+    timeout: 16000,
+  });
+  assert.deepEqual(
+    await page.evaluate(() => window.requests),
+    ["0", "1"].map((id) => ({ id, game: "13000", play: true })),
+  );
   await page.reload();
   await page.evaluate(() => {
     const old = window.__TAURI_INTERNALS__.invoke;

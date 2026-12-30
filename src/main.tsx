@@ -42,6 +42,7 @@ import {
   filterAccounts,
   key,
   startQueue,
+  waitForPlayer,
 } from "./model";
 import "./style.css";
 const pages = [
@@ -158,6 +159,7 @@ function App() {
     [scanError, scanFailed] = useState("");
   const [modal, ask] = useState<Prompt | null>(null),
     [remaining, progress] = useState(0);
+  const [launchStatus, status] = useState("");
   const cancel = useRef(() => {}),
     scanNo = useRef(0);
   const groups = Array.from(
@@ -323,6 +325,7 @@ function App() {
   }
   function launch(list: Account[], batch = false) {
     const begin = () => {
+      status("");
       cancel.current = startQueue(
         { accounts: list, game: target?.id ?? null },
         async (a, id) => {
@@ -352,8 +355,72 @@ function App() {
         submit: begin,
       });
   }
+  function play(list: Account[], destination: Game, all = false) {
+    if (!list.length || remaining) return;
+    const needsMode = list.length > 1 || rows.length > 0;
+    ask({
+      title: all ? "Launch all accounts?" : "Launch selected accounts?",
+      body: (
+        <>
+          <strong>{destination.name}</strong>
+          <p>
+            {list.length} account{list.length === 1 ? "" : "s"} ·{" "}
+            {list.map((a) => a.label).join(" · ")}
+          </p>
+          Roblox will request a launch in each signed-in Edge window. Confirm
+          any browser prompts yourself.
+          {needsMode && !active && (
+            <p>
+              This will start multi-instance mode. Close Roblox first. Roblox
+              may take action on your account.
+            </p>
+          )}
+        </>
+      ),
+      action: "Launch " + list.length,
+      submit: async () => {
+        const initial = await invoke<Snapshot>("snapshot");
+        if (!initial.active && (needsMode || initial.players.length)) {
+          if (!needsMode || active)
+            throw Error("Player state changed. Review Sessions and try again.");
+          await invoke("set_mode", { enabled: true });
+          await refresh();
+        }
+        const abort = new AbortController();
+        const halt = startQueue(
+          { accounts: list, game: destination.id },
+          async (a, id) => {
+            const snapshot = await invoke<Snapshot>("snapshot");
+            if (abort.signal.aborted) return;
+            if ((needsMode || snapshot.players.length) && !snapshot.active)
+              throw Error("Multi-instance mode is off. Queue stopped.");
+            status(
+              "Waiting for " +
+                a.label +
+                " · Check Edge for an Open Roblox prompt.",
+            );
+            await invoke("open_account", { id: a.id, game: id, play: true });
+            const pid = await waitForPlayer(
+              snapshot.players,
+              async () => (await invoke<Snapshot>("snapshot")).players,
+              abort.signal,
+            );
+            if (pid && !abort.signal.aborted)
+              status("New player detected for " + a.label + " · PID " + pid);
+          },
+          progress,
+          (err) => status("Launch stopped. " + err),
+        );
+        cancel.current = () => {
+          abort.abort();
+          halt();
+        };
+      },
+    });
+  }
   const stopQueue = () => {
     cancel.current();
+    status("");
     progress(0);
     notify("Remaining launches canceled.");
   };
@@ -508,9 +575,21 @@ function App() {
               it to exit before starting multi-instance mode.
             </div>
           )}
+          {launchStatus && !remaining && (
+            <div className="warning" role="status">
+              {launchStatus}
+              <button
+                className="icon"
+                title="Dismiss launch result"
+                onClick={() => status("")}
+              >
+                <X />
+              </button>
+            </div>
+          )}
           {remaining > 0 && (
             <div className="warning">
-              Launch queue · {remaining} remaining
+              {launchStatus || "Launch queue"} · {remaining} remaining
               <button onClick={stopQueue}>Cancel queue</button>
             </div>
           )}
@@ -815,14 +894,33 @@ function App() {
                       Cancel ({remaining})
                     </button>
                   ) : (
-                    <button
-                      className="primary"
-                      disabled={!selected.length}
-                      onClick={() => launch(selected, true)}
-                    >
-                      <Play />
-                      Open selected
-                    </button>
+                    <>
+                      <button
+                        className={target ? "link" : "primary"}
+                        disabled={!selected.length}
+                        onClick={() => launch(selected, true)}
+                      >
+                        <ExternalLink />
+                        {target ? "Open pages" : "Open selected"}
+                      </button>
+                      {target && (
+                        <>
+                          <button
+                            className="soft"
+                            onClick={() => play(accounts, target, true)}
+                          >
+                            Launch all
+                          </button>
+                          <button
+                            className="primary"
+                            disabled={!selected.length}
+                            onClick={() => play(selected, target)}
+                          >
+                            <Play /> Launch selected
+                          </button>
+                        </>
+                      )}
+                    </>
                   )}
                 </div>
               </>
@@ -869,11 +967,18 @@ function App() {
                         <Trash2 />
                       </button>
                     </div>
-                    <div className="actions">
+                    <div className="actions game-actions">
                       <button className="soft" onClick={() => choose(g.id)}>
                         <Users />
                         Choose accounts
-                        <ArrowRight />
+                      </button>
+                      <button
+                        className="primary"
+                        disabled={!accounts.length || remaining > 0}
+                        onClick={() => play(accounts, g, true)}
+                      >
+                        <Play />
+                        Launch all
                       </button>
                     </div>
                   </article>

@@ -1,5 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
-import { filterAccounts, reconcile, parsePlace, startQueue } from "./model";
+import {
+  filterAccounts,
+  reconcile,
+  parsePlace,
+  startQueue,
+  waitForPlayer,
+} from "./model";
 const accounts = ["Blue", "Azure", "Sky"].map((label, i) => ({
   id: String(i),
   label,
@@ -70,5 +76,52 @@ describe("Offline Multi", () => {
     await Promise.resolve();
     expect(fail).toHaveBeenCalledWith("Edge unavailable");
     expect(progress).toHaveBeenLastCalledWith(0);
+  });
+});
+
+describe("Launch detection", () => {
+  const player = { pid: 1, window: 100, minimized: false };
+  it("waits for four consecutive polls of a single new process", async () => {
+    vi.useFakeTimers();
+    try {
+      const poll = vi
+        .fn(async () => [player])
+        .mockResolvedValueOnce([] as (typeof player)[]);
+      const found = waitForPlayer([], poll, new AbortController().signal);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await found).toBe(1);
+      expect(poll).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("stops on disappearance, ambiguity or timeout, and honors cancellation", async () => {
+    vi.useFakeTimers();
+    try {
+      const ctl = new AbortController();
+      const checks = [
+        expect(
+          waitForPlayer([player], async () => [], ctl.signal),
+        ).rejects.toThrow("closed"),
+        expect(
+          waitForPlayer(
+            [],
+            async () => [player, { ...player, pid: 2 }],
+            ctl.signal,
+          ),
+        ).rejects.toThrow("Multiple"),
+        expect(waitForPlayer([], async () => [], ctl.signal)).rejects.toThrow(
+          "No new player",
+        ),
+      ];
+      const cancelled = new AbortController();
+      const result = waitForPlayer([], async () => [player], cancelled.signal);
+      cancelled.abort();
+      await vi.runAllTimersAsync();
+      await Promise.all(checks);
+      expect(await result).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

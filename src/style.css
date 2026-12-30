@@ -814,3 +814,26 @@ p[role="alert"] {
     font-size: 12px;
   }
 }
+.batch,
+.game-actions {
+  flex-wrap: wrap;
+}
+.batch .drop {
+  flex: 1 1 132px;
+}
+.game-actions button {
+  padding: 0 9px;
+}
+@media (max-width: 1030px) {
+  .batch .drop {
+    flex: 1 1 50%;
+    max-width: 70%;
+  }
+  .batch {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .batch .primary {
+    margin-left: 0;
+  }
+}
