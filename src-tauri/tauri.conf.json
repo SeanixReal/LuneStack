@@ -1,6 +1,6 @@
 {
   "productName": "LuneStack",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "identifier": "local.offlinemulti.desktop",
   "build": {
     "frontendDist": "../dist"
