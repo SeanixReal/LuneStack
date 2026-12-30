@@ -733,10 +733,16 @@ p[role="alert"] {
   margin-left: 0;
 }
 
-dialog:has(.recovery-list){max-height:94vh;overflow:auto;}
-.body:has(.recovery-list){max-height:none;overflow:visible;}
+dialog:has(.recovery-list) {
+  max-height: 94vh;
+  overflow: auto;
+}
+.body:has(.recovery-list) {
+  max-height: none;
+  overflow: visible;
+}
 .recovery-list {
-  max-height:clamp(100px,calc(90vh - 340px),270px);
+  max-height: clamp(100px, calc(90vh - 340px), 270px);
   overflow: auto;
   margin: 12px 0;
   border: 1px solid var(--line);

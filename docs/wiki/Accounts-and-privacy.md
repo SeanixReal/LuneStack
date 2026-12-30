@@ -11,6 +11,8 @@ Switching browsers does not transfer sessions. Check the account on Roblox after
 
 On managed PCs, [WebView2 policy](https://learn.microsoft.com/microsoft-edge/webview2/reference/win32/webview2-idl) can override separate folders. LuneStack refuses built-in profiles if a UserDataFolder policy key exists, its status is unreadable or a user-data environment override is present. This conservative check can affect policies for other apps. Use Edge if available or ask the device administrator.
 
+To check a nickname, choose a game, click **Launch** on that profile and use **Check profile** in the dialog. This opens Roblox home in the same browser profile without starting a game. Check the @username there before confirming.
+
 ## What stays on disk
 
 The app preserves the existing `%LOCALAPPDATA%\OfflineMulti` folder. Labels and games are plain text. **Edge** and **Profiles** contain sensitive browser data, including session cookies. Never share those folders. Other programs running as the same Windows user may have access. Separate profiles help keep sign-ins apart and do not isolate untrusted software.

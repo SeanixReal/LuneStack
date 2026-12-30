@@ -588,14 +588,35 @@ function App() {
     if (!list.length || remaining) return;
     const needsMode = list.length > 1 || rows.length > 0;
     ask({
-      title: all ? "Launch all accounts?" : "Launch selected accounts?",
+      title:
+        list.length === 1
+          ? "Launch via " + list[0].label + "?"
+          : all
+            ? "Launch all accounts?"
+            : "Launch selected accounts?",
+      preview:
+        list.length === 1
+          ? async () => {
+              await invoke("open_account", {
+                id: list[0].id,
+                game: null,
+                play: false,
+              });
+            }
+          : undefined,
       body: (
         <>
           <strong>{destination.name}</strong>
-          <p>
-            {list.length} account{list.length === 1 ? "" : "s"} ·{" "}
-            {list.map((a) => a.label).join(" · ")}
-          </p>
+          {list.length === 1 ? (
+            <p>
+              {list[0].embedded ? "Built-in" : "Edge"} profile · Check the
+              Roblox username if unsure.
+            </p>
+          ) : (
+            <p>
+              {list.length} profiles · {list.map((a) => a.label).join(" · ")}
+            </p>
+          )}
           Launching an active account can disconnect it.
           {needsMode && !active && (
             <p>This starts multi-instance mode. Your account may be at risk.</p>

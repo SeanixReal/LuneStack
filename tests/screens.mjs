@@ -140,6 +140,21 @@ try {
   await click("Launch");
   await button("Launch 1").waitFor();
   await click("Cancel");
+  for (const [name, id] of [
+    ["Main", "1"],
+    ["Skyline", "2"],
+  ]) {
+    await page.getByTitle("Launch Alpine Valley via " + name).click();
+    await page
+      .getByRole("heading", { name: "Launch via " + name + "?" })
+      .waitFor();
+    await click("Check profile");
+    await page.waitForFunction(() => window.requests.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.requests.splice(0)), [
+      { id, game: null, play: false },
+    ]);
+    await click("Cancel");
+  }
   await click("Add account");
   assert.equal(await page.getByLabel("Browser").inputValue(), "embedded");
   await page.getByLabel("After saving").selectOption("signup");
@@ -224,7 +239,7 @@ try {
   await shot("empty");
   assert.deepEqual(errors, []);
   console.log(
-    "Session rename, profile choice, account selection, game destination and empty state passed",
+    "Profile checks, selected launches, batch recovery, pause/resume and session controls passed",
   );
 } finally {
   await browser.close();
