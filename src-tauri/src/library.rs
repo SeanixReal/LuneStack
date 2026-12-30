@@ -186,15 +186,19 @@ impl Store {
         write(&self.games(), &data)?;
         self.load()
     }
-    fn launch_args(&self, id: &str, game: Option<String>) -> Result<(PathBuf, String)> {
+    fn launch_args(&self, id: &str, game: Option<String>, play: bool) -> Result<(PathBuf, String)> {
         let lib = self.load()?;
         if !lib.accounts.iter().any(|a| a.id == id) {
             return Err("Account label no longer exists.".into());
         }
         let url = match game {
-            None => "https://www.roblox.com/home".to_string(),
+            None if !play => "https://www.roblox.com/home".to_string(),
             Some(g) if lib.games.iter().any(|x| x.id == g) => {
-                format!("https://www.roblox.com/games/{g}")
+                if play {
+                    format!("https://www.roblox.com/games/start?placeId={g}")
+                } else {
+                    format!("https://www.roblox.com/games/{g}")
+                }
             }
             _ => return Err("Choose a saved destination.".into()),
         };
@@ -252,8 +256,13 @@ fn check_policy() -> Result<()> {
     Ok(())
 }
 #[tauri::command]
-pub fn open_account(store: tauri::State<Store>, id: String, game: Option<String>) -> Result<()> {
-    let (folder, url) = store.launch_args(&id, game)?;
+pub fn open_account(
+    store: tauri::State<Store>,
+    id: String,
+    game: Option<String>,
+    play: Option<bool>,
+) -> Result<()> {
+    let (folder, url) = store.launch_args(&id, game, play.unwrap_or(false))?;
     check_policy()?;
     let exe = ["ProgramFiles(x86)", "ProgramFiles"]
         .iter()
@@ -289,16 +298,24 @@ mod tests {
         assert!(list.accounts[0].favorite);
         assert_eq!(list.accounts[0].group, "Team A");
         let (dir, url) = store
-            .launch_args(id, Some(list.games[0].id.clone()))
+            .launch_args(id, Some(list.games[0].id.clone()), false)
             .unwrap();
         assert_eq!(url, "https://www.roblox.com/games/92345678901234567");
         assert_eq!(dir, root.join("Edge").join(id));
         store.save(Some(id.into()), "New", "Group", false).unwrap();
-        assert_eq!(store.launch_args(id, None).unwrap().0, dir);
+        assert_eq!(store.launch_args(id, None, false).unwrap().0, dir);
+        assert_eq!(
+            store
+                .launch_args(id, Some("92345678901234567".into()), true)
+                .unwrap()
+                .1,
+            "https://www.roblox.com/games/start?placeId=92345678901234567"
+        );
+        assert!(store.launch_args(id, None, true).is_err());
         assert!(store.save(None, "NEW", "", false).is_err());
-        assert!(store.launch_args("../", None).is_err());
+        assert!(store.launch_args("../", None, false).is_err());
         assert!(store.game("123 --flag", Some("oops".into())).is_err());
-        assert!(store.launch_args(id, Some("25".into())).is_err());
+        assert!(store.launch_args(id, Some("25".into()), true).is_err());
         store.game("92345678901234567", None).unwrap();
         assert!(store.load().unwrap().games.is_empty());
         assert!(!dir.exists());
