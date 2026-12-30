@@ -96,15 +96,25 @@ export async function waitForPlayer(
   before: Player[],
   poll: () => Promise<Player[]>,
   signal: AbortSignal,
+  paused: () => boolean = () => false,
 ) {
   const original = new Set(before.map((p) => p.pid));
   let candidate = "",
     consecutive = 0;
-  for (let i = 0; i < 90 && !signal.aborted; i++) {
+  for (let i = 0; i < 90 && !signal.aborted;) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     if (signal.aborted) return;
+    if (paused()) {
+      consecutive = 0;
+      continue;
+    }
     const players = await poll();
     if (signal.aborted) return;
+    if (paused()) {
+      consecutive = 0;
+      continue;
+    }
+    i++;
     if (before.some((p) => !players.some((x) => key(x) === key(p))))
       throw Error("An earlier player closed. Queue stopped.");
     const fresh = players.filter((p) => !original.has(p.pid));
@@ -127,12 +137,17 @@ export function startQueue(
   run: (a: Account, g: string | null) => Promise<void>,
   progress: (n: number) => void,
   fail: (msg: string) => void,
+  paused: () => boolean = () => false,
 ) {
   let cancelled = false,
     i = 0,
     t: ReturnType<typeof setTimeout>;
   async function next() {
     if (cancelled) return;
+    if (paused()) {
+      t = setTimeout(next, 250);
+      return;
+    }
     try {
       await run(queue.accounts[i++], queue.game);
     } catch (e) {

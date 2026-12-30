@@ -157,6 +157,11 @@ try {
   await page.getByLabel("Destination").waitFor();
   await click("Launch selected");
   await click("Launch 2");
+  await page.waitForFunction(() => window.requests.length === 1);
+  await click("Pause");
+  await page.getByText(/Queue paused/).waitFor();
+  await shot("verification");
+  await click("Resume");
   await page.waitForFunction(() => window.requests.length === 2, null, {
     timeout: 16000,
   });

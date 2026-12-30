@@ -65,6 +65,32 @@ describe("LuneStack", () => {
     expect(run).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
   });
+  it("can pause between launches, then cancel without dispatching a pending profile", async () => {
+    vi.useFakeTimers();
+    try {
+      let paused = false;
+      const run = vi.fn(async () => {});
+      const cancel = startQueue(
+        { accounts, game: "1" },
+        run,
+        () => {},
+        () => {},
+        () => paused,
+      );
+      paused = true;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(run).toHaveBeenCalledTimes(1);
+      paused = false;
+      await vi.advanceTimersByTimeAsync(250);
+      expect(run).toHaveBeenCalledTimes(2);
+      paused = true;
+      cancel();
+      await vi.runAllTimersAsync();
+      expect(run).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("halts a failed queue", async () => {
     const fail = vi.fn(),
       progress = vi.fn();
@@ -96,6 +122,26 @@ describe("Launch detection", () => {
     expect(
       existingRequest(reconcile(rows, []), [player], accounts),
     ).toBeUndefined();
+  });
+  it("gives a human challenge time without expiring or replaying the request", async () => {
+    vi.useFakeTimers();
+    try {
+      let paused = true;
+      const poll = vi.fn(async () => [player]);
+      const result = waitForPlayer(
+        [],
+        poll,
+        new AbortController().signal,
+        () => paused,
+      );
+      await vi.advanceTimersByTimeAsync(120000);
+      expect(poll).not.toHaveBeenCalled();
+      paused = false;
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(await result).toEqual(player);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("waits for four consecutive polls of a single new process", async () => {
     vi.useFakeTimers();

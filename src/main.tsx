@@ -192,7 +192,18 @@ function App() {
     [loadError, loadFailed] = useState(""),
     [scanError, scanFailed] = useState("");
   const [modal, ask] = useState<Prompt | null>(null),
-    [remaining, progress] = useState(0);
+    [remaining, setRemaining] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const pauseRef = useRef(false);
+  const pause = (value: boolean) => {
+    pauseRef.current = value;
+    setPaused(value);
+  };
+  const isPaused = () => pauseRef.current;
+  const progress = (count: number) => {
+    setRemaining(count);
+    if (!count) pause(false);
+  };
   const [launchStatus, status] = useState("");
   const cancel = useRef(() => {}),
     scanNo = useRef(0);
@@ -400,6 +411,7 @@ function App() {
         },
         progress,
         fail,
+        isPaused,
       );
     };
     if (!batch) begin();
@@ -536,7 +548,12 @@ function App() {
     const halt = startQueue(
       { accounts: list, game: destination.id },
       async (a, id) => {
-        const snapshot = await invoke<Snapshot>("snapshot");
+        let snapshot = await invoke<Snapshot>("snapshot");
+        while (isPaused() && !abort.signal.aborted) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          if (!isPaused() && !abort.signal.aborted)
+            snapshot = await invoke<Snapshot>("snapshot");
+        }
         if (abort.signal.aborted) return;
         if ((needsMode || snapshot.players.length) && !snapshot.active)
           throw Error("Multi-instance mode is off. Queue stopped.");
@@ -548,6 +565,7 @@ function App() {
           snapshot.players,
           async () => (await invoke<Snapshot>("snapshot")).players,
           abort.signal,
+          isPaused,
         );
         if (found && !abort.signal.aborted) {
           setRows((prev) => markRequest(prev, found, a.id));
@@ -562,6 +580,7 @@ function App() {
       },
       progress,
       (err) => status("Launch stopped. " + err),
+      isPaused,
     );
     cancel.current = () => {
       abort.abort();
@@ -712,8 +731,21 @@ function App() {
             </div>
           )}
           {remaining > 0 && (
-            <div className="warning">
-              {launchStatus || "Launch queue"} · {remaining} remaining
+            <div className="warning queue" role="status">
+              <div className="grow">
+                <strong>
+                  {paused ? "Queue paused" : launchStatus || "Launch queue"} ·{" "}
+                  {remaining} remaining
+                </strong>
+                <small>
+                  {paused
+                    ? "Complete verification on Roblox, then resume. Already sent requests may still open."
+                    : "If Roblox asks you to press and hold, pause here and complete the check yourself."}
+                </small>
+              </div>
+              <button onClick={() => pause(!paused)}>
+                {paused ? "Resume" : "Pause"}
+              </button>
               <button onClick={stopQueue}>Cancel queue</button>
             </div>
           )}

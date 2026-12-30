@@ -750,3 +750,18 @@ p[role="alert"] {
     padding-inline: 9px;
   }
 }
+
+.queue {
+  flex-wrap: wrap;
+}
+.queue .grow {
+  min-width: 190px;
+}
+.queue small {
+  display: block;
+  line-height: 1.45;
+  margin-top: 5px;
+}
+.queue button {
+  margin-left: 0;
+}
