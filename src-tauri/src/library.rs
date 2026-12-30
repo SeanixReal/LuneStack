@@ -329,34 +329,49 @@ pub async fn open_account(
     id: String,
     game: Option<String>,
     play: Option<bool>,
+    auto_open_id: Option<u32>,
 ) -> Result<()> {
     let (folder, url, profile) =
         store.launch_args(&id, game, play.unwrap_or(false), entry.as_deref())?;
+    let pending = app.state::<crate::auto_open::Pending>();
+    pending.clear(None);
     if let Some(name) = profile {
         check_webview_storage()?;
         let url = tauri::Url::parse(&url).map_err(|_| "Invalid Roblox URL.")?;
         let label = format!("profile-{id}");
         let title = format!("{name} · www.roblox.com");
-        if let Some(window) = app.get_webview_window(&label) {
+        let window = if let Some(window) = app.get_webview_window(&label) {
             window
                 .set_title(&title)
                 .map_err(|_| "Cannot update profile.")?;
-            window.navigate(url).map_err(|_| "Cannot open Roblox.")?;
             let _ = window.unminimize();
             let _ = window.show();
             let _ = window.set_focus();
+            window
         } else {
             fs::create_dir_all(&folder).map_err(io)?;
-            tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(url))
-                .title(title)
-                .inner_size(1020., 740.)
-                .data_directory(folder)
-                .disable_drag_drop_handler()
-                .devtools(false)
-                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
-                .build()
-                .map_err(|_| "Cannot open the built-in window. Try Edge in Edit account.")?;
+            // Register the WebView2 handler before the first game page can launch.
+            let blank = tauri::Url::parse("about:blank").unwrap();
+            let window =
+                tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(blank))
+                    .title(title)
+                    .inner_size(1020., 740.)
+                    .data_directory(folder)
+                    .disable_drag_drop_handler()
+                    .devtools(false)
+                    .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+                    .build()
+                    .map_err(|_| "Cannot open the built-in window. Try Edge in Edit account.")?;
+            pending.install(&window);
+            window
+        };
+        if let (Some(true), Some(request)) = (play, auto_open_id) {
+            pending.arm(request, label, url.to_string());
         }
+        window.navigate(url).map_err(|_| {
+            pending.clear(auto_open_id);
+            "Cannot open Roblox."
+        })?;
         return Ok(());
     }
     check_policy()?;

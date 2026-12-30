@@ -718,6 +718,46 @@ p[role="alert"] {
   }
 }
 
+.auto-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 22px;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.auto-open small {
+  font-weight: 400;
+}
+.auto-open input {
+  appearance: none;
+  cursor: pointer;
+  margin: 0;
+  padding: 2px;
+  width: 34px;
+  height: 20px;
+  border-radius: 12px;
+  background: #434961;
+}
+.auto-open input::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+}
+.auto-open input:checked {
+  background: var(--fill);
+}
+.auto-open input:checked::before {
+  transform: translateX(14px);
+}
+.auto-open input:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .queue {
   flex-wrap: wrap;
 }

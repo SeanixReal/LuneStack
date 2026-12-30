@@ -10,7 +10,10 @@ flowchart LR
   E --> X[Separate Edge window]
   B --> W[Roblox website]
   X --> W
-  W -->|Launch request or Play| P[Roblox Player]
+  W -->|Browser prompt or Play| P[Roblox Player]
+  B -->|Confirmed game launch| A{Profile, origin and page match?}
+  A -->|One allowed player link| P
+  A -->|Otherwise| W
   D -->|New player observed| R
   D -->|Window controls| P
   V[WebView2 runtime] -->|Renders bundled assets| R
@@ -18,6 +21,8 @@ flowchart LR
 ```
 
 ## Trust boundaries
+
+- [Automatic opening](../src-tauri/src/auto_open.rs) applies to confirmed built-in launches only. Rust checks the requesting WebView2 profile, HTTPS origin, exact saved launch page and player link before handing it to the Windows protocol handler. A one-use request expires after 90 seconds and clears on cancellation or completion. The link may contain a temporary ticket. It stays in the native callback and is never logged, stored or passed to React. The dashboard saves the on/off choice locally. Edge and system policies are unchanged.
 
 - The React UI has a narrow window permission list. It has no filesystem, generic shell, HTTP or updater plugin. The main webview is limited to the local Tauri host. The production bundle needs no HTTP listener.
 - Rust validates record IDs, labels, groups and numeric place IDs. It derives paths from the local data root. Rewrites use a temporary file and Windows replace semantics. No implicit data conversion occurs. The dashboard stores no account tokens.

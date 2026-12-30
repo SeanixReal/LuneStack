@@ -7,6 +7,12 @@
 
 The queue uses [Roblox’s web launch link](https://create.roblox.com/docs/production/promotion/deeplinks). It waits for one new player process to keep a visible window across four polls before continuing. This cannot verify the account or game. Avoid starting other players during a batch.
 
+## Automatically open Roblox
+
+The switch in **Games** starts on. When you confirm a launch, each built-in profile can open Roblox Player once from the saved game’s launch page. Turn it off to use the browser’s usual permission prompt. LuneStack remembers this setting on your PC.
+
+Edge and **Pages only** keep their own prompts. If the link changes or takes more than 90 seconds, you may still see **Open Roblox**. Sign-in and verification stay manual.
+
 ## Recover a group
 
 Under **Sessions → Recover**, tick the affected profiles and choose the game. The optional close confirmation applies only to the listed window IDs. LuneStack requests a normal close and waits for those windows to disappear. If a player stays open or an unrelated window changes, review Sessions before retrying.
