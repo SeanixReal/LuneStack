@@ -16,3 +16,5 @@ The app preserves the existing `%LOCALAPPDATA%\OfflineMulti` folder. Labels and 
 **Forget** removes only the shortcut. Sign out on Roblox in every browser you used for this label first. If you already forgot a label, use Roblox's [session management](https://en.help.roblox.com/hc/en-us/articles/14482664311060-Session-Management) to review and sign out of other sessions.
 
 LuneStack has no analytics service. Microsoft WebView2 may send diagnostics, even for local content. Roblox pages and the game use the network. The dashboard never requests a password, cookie or verification code.
+
+[Wiki home](Home.md)
