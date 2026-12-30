@@ -53,6 +53,8 @@ try {
     };
     let active = false;
     window.requests = [];
+    window.closedPlayers = [];
+    let seq = 0;
     window.__TAURI_INTERNALS__ = {
       metadata: {
         currentWindow: { label: "main" },
@@ -62,12 +64,20 @@ try {
       invoke: async (name, args) => {
         if (name === "snapshot")
           return { players: [...players], background: [], active };
+        if (name === "control" && args.action === "close") {
+          const i = players.findIndex(
+            (p) => p.pid === args.pid && p.window === args.window,
+          );
+          if (i < 0) throw Error("No matching window");
+          window.closedPlayers.push(players.splice(i, 1)[0].pid);
+          return;
+        }
         if (name === "open_account") {
           window.requests.push(args);
           if (args.play)
             players.push({
-              pid: 30000 + players.length,
-              window: 9000 + players.length,
+              pid: 30000 + ++seq,
+              window: 9000 + seq,
               minimized: false,
             });
           return;
@@ -113,9 +123,9 @@ try {
   }
   await shot("dashboard");
   await click("Recover");
-  await page.getByLabel("Saved profile").selectOption("1");
+  await page.getByLabel("Recover Main", { exact: true }).check();
   await page.getByLabel("Saved game").selectOption("13000");
-  await shot("recover");
+
   await click("Check profile");
   await page.waitForFunction(() => window.requests.length === 1);
   assert.deepEqual(await page.evaluate(() => window.requests.splice(0)), [
@@ -176,15 +186,31 @@ try {
   await click("Cancel");
   await page.getByRole("button", { name: /Sessions 6/ }).click();
   await click("Recover");
-  await page.getByLabel("Saved profile").selectOption("2");
+  for (const name of ["Blue Moon", "Main", "Skyline"])
+    await page.getByLabel("Recover " + name, { exact: true }).check();
   await page.getByLabel("Saved game").selectOption("13000");
   await click("Relaunch");
-  await page.waitForFunction(() => window.requests.length === 3);
-  assert.deepEqual(await page.evaluate(() => window.requests[2]), {
-    id: "2",
-    game: "13000",
-    play: true,
+  assert.deepEqual(await page.evaluate(() => window.closedPlayers), []);
+  await page.getByLabel(/Close these 2 windows/).check();
+  await page.getByLabel("Wait for my OK between launches").check();
+  await shot("recover");
+  await click("Relaunch");
+  await page.getByText(/Check Blue Moon in Roblox/).waitFor({ timeout: 11000 });
+  assert.deepEqual(
+    await page.evaluate(() => window.closedPlayers),
+    [30001, 30002],
+  );
+  assert.equal(await page.evaluate(() => window.requests.length), 3);
+  await click("Resume");
+  await page.getByText(/Check Main in Roblox/).waitFor({ timeout: 13000 });
+  await click("Resume");
+  await page.waitForFunction(() => window.requests.length === 5, null, {
+    timeout: 9000,
   });
+  assert.deepEqual(
+    await page.evaluate(() => window.requests.slice(2)),
+    ["0", "1", "2"].map((id) => ({ id, game: "13000", play: true })),
+  );
   await click("Cancel queue");
   await page.reload();
   await page.evaluate(() => {

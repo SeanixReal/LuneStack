@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   markRequest,
+  recoveryTargets,
+  closeForRecovery,
   existingRequest,
   filterAccounts,
   reconcile,
@@ -108,6 +110,56 @@ describe("LuneStack", () => {
   });
 });
 
+describe("Batch recovery", () => {
+  const players = [1, 2, 3, 4].map((pid) => ({
+    pid,
+    window: 500 + pid,
+    minimized: false,
+  }));
+  const rows = reconcile([], players).map((row, i) => ({
+    ...row,
+    requestedBy: accounts[i]?.id,
+    alias: "Blue",
+  }));
+  it("requests a normal close only for selected, linked windows", async () => {
+    let current = players;
+    const targets = recoveryTargets(rows, [accounts[0], accounts[2]]);
+    const close = vi.fn(async (s: (typeof players)[number]) => {
+      current = current.filter((p) => p.pid !== s.pid);
+    });
+    expect(
+      await closeForRecovery(players, targets, close, async () => current),
+    ).toEqual([players[1], players[3]]);
+    expect(close.mock.calls.map(([s]) => s.pid)).toEqual([1, 3]);
+  });
+  it("refuses a replacement window or ambiguous profile", async () => {
+    expect(() => recoveryTargets([...rows, rows[0]], accounts)).toThrow(
+      "Several",
+    );
+    const close = vi.fn(async () => {});
+    await expect(
+      closeForRecovery(players, [rows[0]], close, async () => [
+        { ...players[0], window: 999 },
+        ...players.slice(1),
+      ]),
+    ).rejects.toThrow("changed");
+    expect(close).not.toHaveBeenCalled();
+  });
+  it("does not retry a close or proceed while a selected window remains", async () => {
+    vi.useFakeTimers();
+    try {
+      const close = vi.fn(async () => {});
+      const result = expect(
+        closeForRecovery(players, [rows[0]], close, async () => players),
+      ).rejects.toThrow("Still waiting");
+      await vi.runAllTimersAsync();
+      await result;
+      expect(close).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 describe("Launch detection", () => {
   const player = { pid: 1, window: 100, minimized: false };
   it("blocks only a repeat request tied to a still-open window", () => {

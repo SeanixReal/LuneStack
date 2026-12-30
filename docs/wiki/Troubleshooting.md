@@ -4,12 +4,14 @@
 
 If several clients return as the same user, pressing **Reconnect** in each one can displace a working session. Roblox controls that button. Browser profiles are separate, but LuneStack cannot verify or change which account the native player uses when it reconnects.
 
-1. Cancel any pending queue. Choose **Leave** in the disconnected players and close only those players. Keep working games and the dashboard open.
-2. In **Sessions → Recover**, choose one saved profile and the game. Use **Check profile** if you need to check who is signed in.
-3. Confirm the exact **@username** on Roblox. If needed, sign in to the intended account there. Complete any security checks yourself. Press **Relaunch** in LuneStack to request the game directly and check the in-game account before repeating for another profile.
+1. Cancel any pending queue. In **Sessions → Recover**, select only the affected profiles and pick the game. Leave working profiles unchecked.
+2. Use the focus icon to identify a linked window before confirming its closure. For unlinked windows, close the affected player yourself. To check a browser login, select a single profile and use **Check profile**.
+3. Choose **Relaunch**. To check each join before the next launch, tick **Wait for my OK between launches**. Complete any Roblox challenge yourself, verify the in-game username, then choose **Resume**. If the username is wrong, cancel the queue.
 4. If the wrong user returns again, stop launching. Check the Roblox login in each profile, including whether the same user is signed in twice. If you don't recognize a session, review [Roblox session management](https://en.help.roblox.com/hc/en-us/articles/14482664311060-Session-Management).
 
-![Recover one session using a saved profile and game](../recover.png)
+![Recover several sessions with one saved game](../recover.png)
+
+If several security screens display the same username, don't assume they're signed into different accounts. LuneStack can’t change a native Roblox reconnect or verify the user behind a security prompt.
 
 The **via** label records which local profile requested a launch. It does not confirm the signed-in account. LuneStack blocks a second queued launch for that label while the associated window remains open. Manually opened players, windows already running when the dashboard started, and multiple labels signed into the same Roblox account cannot be matched reliably.
 

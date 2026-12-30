@@ -54,6 +54,58 @@ export function existingRequest(
     rows.some((r) => r.requestedBy === a.id && live.has(key(r))),
   );
 }
+export function sameWindows(expected: Player[], actual: Player[]) {
+  const observed = new Set(actual.map(key));
+  return (
+    expected.length === actual.length &&
+    expected.every((p) => observed.has(key(p)))
+  );
+}
+
+// Only current-session launch links may be used. A nickname is never evidence.
+export function recoveryTargets(rows: Session[], list: Account[]) {
+  const ids = new Set(list.map((a) => a.id));
+  const targets = rows.filter(
+    (row) => row.requestedBy && ids.has(row.requestedBy),
+  );
+  if (new Set(targets.map((row) => row.requestedBy)).size !== targets.length)
+    throw Error(
+      "Several windows match one profile. Close the affected windows manually.",
+    );
+  return targets;
+}
+
+export async function closeForRecovery(
+  before: Player[],
+  targets: Session[],
+  close: (player: Session) => Promise<void>,
+  poll: () => Promise<Player[]>,
+) {
+  const keep = before.filter((p) => !targets.some((t) => key(t) === key(p)));
+  const check = (current: Player[]) => {
+    if (
+      keep.some((p) => !current.some((c) => key(c) === key(p))) ||
+      current.some((c) => !before.some((p) => key(p) === key(c)))
+    )
+      throw Error("Other windows changed. Review Sessions.");
+  };
+  if (targets.some((t) => !before.some((p) => key(p) === key(t))))
+    throw Error("Window changed. Reopen Recover.");
+  for (const t of targets) {
+    const current = await poll();
+    check(current);
+    if (current.some((p) => key(p) === key(t))) await close(t);
+  }
+  for (let i = 0; i < 40; i++) {
+    const current = await poll();
+    check(current);
+    if (sameWindows(keep, current)) return keep;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  throw Error(
+    "Still waiting for Roblox to close. Finish closing the selected windows and try again.",
+  );
+}
 export function parsePlace(text: string) {
   const match = text
     .trim()
