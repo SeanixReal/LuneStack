@@ -3,6 +3,7 @@ export type Account = {
   label: string;
   group: string;
   favorite: boolean;
+  embedded: boolean;
 };
 export type Game = { id: string; name: string };
 export type Library = { accounts: Account[]; games: Game[] };
@@ -61,6 +62,38 @@ export function filterAccounts(
   );
 }
 export type Queue = { accounts: Account[]; game: string | null };
+// Require a new player PID to survive several polls before dispatching another
+// account. A new window is evidence of a launch, not proof of an in-game login.
+export async function waitForPlayer(
+  before: Player[],
+  poll: () => Promise<Player[]>,
+  signal: AbortSignal,
+) {
+  const original = new Set(before.map((p) => p.pid));
+  let candidate = 0,
+    consecutive = 0;
+  for (let i = 0; i < 90 && !signal.aborted; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (signal.aborted) return;
+    const players = await poll();
+    if (signal.aborted) return;
+    if (before.some((p) => !players.some((x) => x.pid === p.pid)))
+      throw Error("An earlier player closed. Queue stopped.");
+    const fresh = players.filter((p) => !original.has(p.pid));
+    if (fresh.length > 1)
+      throw Error(
+        "Multiple new players appeared. Check Sessions before retrying.",
+      );
+    const pid = fresh[0]?.pid ?? 0;
+    consecutive = pid && candidate === pid ? consecutive + 1 : 1;
+    candidate = pid;
+    if (pid && consecutive >= 4) return pid;
+  }
+  if (!signal.aborted)
+    throw Error(
+      "No new player detected. Check the Roblox window for a prompt, or open the regular game page.",
+    );
+}
 export function startQueue(
   queue: Queue,
   run: (a: Account, g: string | null) => Promise<void>,

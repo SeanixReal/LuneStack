@@ -14,19 +14,8 @@ fn main() {
         std::env::var_os("LOCALAPPDATA").expect("Local application directory missing"),
     )
     .join("OfflineMulti");
-    tauri::Builder::default()
-        .plugin(
-            tauri::plugin::Builder::<tauri::Wry>::new("local-pages")
-                .on_navigation(|_, url| {
-                    url.scheme() == "http"
-                        && url.host_str() == Some("tauri.localhost")
-                        && url.port().is_none()
-                })
-                .build(),
-        )
-        .manage(Mode::default())
-        .manage(Store::new(root))
-        .invoke_handler(tauri::generate_handler![
+    fn handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+        tauri::generate_handler![
             snapshot,
             set_mode,
             tile,
@@ -36,15 +25,52 @@ fn main() {
             save_game,
             forget,
             open_account
-        ])
-        .on_window_event(|window, event| match event {
-            tauri::WindowEvent::CloseRequested { api, .. } if window.state::<Mode>().active() => {
-                api.prevent_close();
-                let _ = window.emit("confirm-exit", ());
+        ]
+    }
+    let dashboard = handlers();
+    tauri::Builder::default()
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("local-pages")
+                .on_navigation(|view, url| {
+                    if view.label() != "main" {
+                        return view.label().starts_with("profile-")
+                            && library::allowed_navigation(url);
+                    }
+                    url.scheme() == "http"
+                        && url.host_str() == Some("tauri.localhost")
+                        && url.port().is_none()
+                })
+                .build(),
+        )
+        .manage(Mode::default())
+        .manage(Store::new(root))
+        .invoke_handler(move |invoke| {
+            if invoke.message.webview().label() != "main" {
+                invoke
+                    .resolver
+                    .reject("Only the local dashboard may invoke commands.");
+                return true;
             }
-            tauri::WindowEvent::Destroyed => window.state::<Mode>().stop(),
-            _ => {}
+            dashboard(invoke)
+        })
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. }
+                    if window.state::<Mode>().active() =>
+                {
+                    api.prevent_close();
+                    let _ = window.emit("confirm-exit", ());
+                }
+                tauri::WindowEvent::Destroyed => {
+                    window.state::<Mode>().stop();
+                    window.app_handle().exit(0);
+                }
+                _ => {}
+            }
         })
         .run(tauri::generate_context!())
-        .expect("Offline Multi failed to start");
+        .expect("LuneStack failed to start");
 }

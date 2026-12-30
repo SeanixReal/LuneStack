@@ -24,8 +24,6 @@ import {
   Trash2,
   ExternalLink,
   ArrowRight,
-  Check,
-  Palette,
   AlertTriangle,
   LayoutGrid,
   ChevronDown,
@@ -42,6 +40,7 @@ import {
   filterAccounts,
   key,
   startQueue,
+  waitForPlayer,
 } from "./model";
 import "./style.css";
 const pages = [
@@ -49,7 +48,6 @@ const pages = [
   { name: "Accounts", icon: Users },
   { name: "Games", icon: Gamepad2 },
 ];
-const themes = ["Dusk Layers", "Signal", "Orbit"];
 const win = getCurrentWindow();
 type Prompt = {
   title: string;
@@ -63,6 +61,7 @@ type Prompt = {
     optional?: boolean;
     long?: boolean;
     choices?: string[];
+    options?: Record<string, string>;
     locked?: boolean;
   }[];
   submit: (form: FormData) => Promise<void> | void;
@@ -102,16 +101,26 @@ function Modal({ prompt, close }: { prompt: Prompt; close: () => void }) {
         {prompt.fields?.map((f) => (
           <label key={f.name}>
             {f.label}
-            <input
-              autoComplete="off"
-              placeholder={f.optional ? "Optional" : ""}
-              required={!f.optional}
-              name={f.name}
-              maxLength={f.long ? 512 : 32}
-              defaultValue={f.value}
-              readOnly={f.locked}
-              list={f.choices ? f.name + "-choices" : undefined}
-            />
+            {f.options ? (
+              <select name={f.name} defaultValue={f.value}>
+                {Object.entries(f.options).map(([key, text]) => (
+                  <option key={key} value={key}>
+                    {text}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                autoComplete="off"
+                placeholder={f.optional ? "Optional" : ""}
+                required={!f.optional}
+                name={f.name}
+                maxLength={f.long ? 512 : 32}
+                defaultValue={f.value}
+                readOnly={f.locked}
+                list={f.choices ? f.name + "-choices" : undefined}
+              />
+            )}
             {f.choices && (
               <datalist id={f.name + "-choices"}>
                 {f.choices.map((c) => (
@@ -138,10 +147,7 @@ function Modal({ prompt, close }: { prompt: Prompt; close: () => void }) {
   );
 }
 function App() {
-  const [page, go] = useState(0),
-    [theme, setTheme] = useState(() =>
-      Math.max(0, themes.indexOf(localStorage.getItem("theme") || "")),
-    );
+  const [page, go] = useState(0);
   const [lib, setLib] = useState<Library>({ accounts: [], games: [] }),
     { accounts, games } = lib;
   const [rows, setRows] = useState<Session[]>([]),
@@ -158,6 +164,7 @@ function App() {
     [scanError, scanFailed] = useState("");
   const [modal, ask] = useState<Prompt | null>(null),
     [remaining, progress] = useState(0);
+  const [launchStatus, status] = useState("");
   const cancel = useRef(() => {}),
     scanNo = useRef(0);
   const groups = Array.from(
@@ -235,7 +242,7 @@ function App() {
     ask({
       title: a ? "Edit account" : "Add account",
       action: a ? "Save changes" : "Add account",
-      body: "Use a label, never a password or cookie. Open the account to sign in on roblox.com in its own Edge window.",
+      body: "Enter a nickname here. Sign in or sign up only on Roblox. Switching browsers uses separate storage and requires a fresh sign-in.",
       fields: [
         { name: "label", label: "Account label", value: a?.label },
         {
@@ -245,15 +252,47 @@ function App() {
           optional: true,
           choices: groups,
         },
+        {
+          name: "profile",
+          label: "Browser",
+          value: a && !a.embedded ? "edge" : "embedded",
+          options: {
+            embedded: "Built-in window (WebView2)",
+            edge: "Microsoft Edge",
+          },
+        },
+        {
+          name: "entry",
+          label: "After saving",
+          value: a ? "save" : "login",
+          options: {
+            login: "Sign in on Roblox",
+            signup: "Sign up on Roblox",
+            save: "Save only",
+          },
+        },
       ],
       submit: async (f) => {
-        await update("save_account", {
+        const data = await invoke<Library>("save_account", {
           id: a?.id ?? null,
           label: f.get("label"),
           group: f.get("group"),
           favorite: a?.favorite ?? false,
+          embedded: f.get("profile") === "embedded",
         });
+        setLib(data);
         clearFilters();
+        const entry = f.get("entry");
+        const saved = data.accounts.find(
+          (item) => item.label === String(f.get("label")).trim(),
+        );
+        if (saved && entry !== "save") {
+          try {
+            await invoke("open_account", { id: saved.id, entry });
+          } catch (err) {
+            fail("Label saved. " + String(err));
+          }
+        }
       },
     });
   }
@@ -323,15 +362,12 @@ function App() {
   }
   function launch(list: Account[], batch = false) {
     const begin = () => {
+      status("");
       cancel.current = startQueue(
         { accounts: list, game: target?.id ?? null },
         async (a, id) => {
           await invoke("open_account", { id: a.id, game: id });
-          notify(
-            "Opening " +
-              a.label +
-              " in Edge. Verify the account before playing.",
-          );
+          notify("Opening " + a.label + ". Verify the account before playing.");
         },
         progress,
         fail,
@@ -340,7 +376,7 @@ function App() {
     if (!batch) begin();
     else
       ask({
-        title: "Open " + list.length + " in Edge?",
+        title: "Open " + list.length + " profiles?",
         body: (
           <>
             <strong>{target?.name || "Roblox home"}</strong>
@@ -352,8 +388,70 @@ function App() {
         submit: begin,
       });
   }
+  function play(list: Account[], destination: Game, all = false) {
+    if (!list.length || remaining) return;
+    const needsMode = list.length > 1 || rows.length > 0;
+    ask({
+      title: all ? "Launch all accounts?" : "Launch selected accounts?",
+      body: (
+        <>
+          <strong>{destination.name}</strong>
+          <p>
+            {list.length} account{list.length === 1 ? "" : "s"} ·{" "}
+            {list.map((a) => a.label).join(" · ")}
+          </p>
+          Roblox will request a launch in each signed-in profile. Confirm any
+          browser prompts yourself.
+          {needsMode && !active && (
+            <p>
+              This will start multi-instance mode. Close Roblox first. Roblox
+              may take action on your account.
+            </p>
+          )}
+        </>
+      ),
+      action: "Launch " + list.length,
+      submit: async () => {
+        const initial = await invoke<Snapshot>("snapshot");
+        if (!initial.active && (needsMode || initial.players.length)) {
+          if (!needsMode || active)
+            throw Error("Player state changed. Review Sessions and try again.");
+          await invoke("set_mode", { enabled: true });
+          await refresh();
+        }
+        const abort = new AbortController();
+        const halt = startQueue(
+          { accounts: list, game: destination.id },
+          async (a, id) => {
+            const snapshot = await invoke<Snapshot>("snapshot");
+            if (abort.signal.aborted) return;
+            if ((needsMode || snapshot.players.length) && !snapshot.active)
+              throw Error("Multi-instance mode is off. Queue stopped.");
+            status(
+              "Waiting for " + a.label + " · Check for an Open Roblox prompt.",
+            );
+            await invoke("open_account", { id: a.id, game: id, play: true });
+            const pid = await waitForPlayer(
+              snapshot.players,
+              async () => (await invoke<Snapshot>("snapshot")).players,
+              abort.signal,
+            );
+            if (pid && !abort.signal.aborted)
+              status("New player detected for " + a.label + " · PID " + pid);
+          },
+          progress,
+          (err) => status("Launch stopped. " + err),
+        );
+        cancel.current = () => {
+          abort.abort();
+          halt();
+        };
+      },
+    });
+  }
   const stopQueue = () => {
     cancel.current();
+    status("");
     progress(0);
     notify("Remaining launches canceled.");
   };
@@ -372,7 +470,7 @@ function App() {
     action: () => void,
   ) => (
     <div className="empty">
-      <div className="land" data-art={theme === 1 ? 1 : theme === 2 ? 3 : 0} />
+      <div className="land" />
       <section>
         <h2>{title}</h2>
         <p>{desc}</p>
@@ -384,15 +482,11 @@ function App() {
     </div>
   );
   return (
-    <div id="app" data-theme={theme}>
+    <div id="app">
       <aside>
         <div className="brand" data-tauri-drag-region>
-          <span className="logo">
-            <i />
-            <i />
-            <i />
-          </span>
-          Offline Multi
+          <span className="logo" aria-hidden="true" />
+          LuneStack
         </div>
         <div className="eyebrow">Workspace</div>
         <nav>
@@ -409,30 +503,7 @@ function App() {
           ))}
         </nav>
         <div className="spacer" />
-        <div className="themes">
-          <div className="eyebrow">
-            <Palette />
-            Appearance
-          </div>
-          <div className="flex">
-            {themes.map((t, i) => (
-              <button
-                key={t}
-                title={t}
-                aria-label={t}
-                aria-pressed={theme === i}
-                className="swatch"
-                onClick={() => {
-                  setTheme(i);
-                  localStorage.setItem("theme", t);
-                }}
-              >
-                {i === theme && <Check />}
-              </button>
-            ))}
-            <small>{themes[theme]}</small>
-          </div>
-        </div>
+        <div className="moonrise" aria-hidden="true" />
         <div className="mode">
           <strong>Multi-instance mode</strong>
           <div className="flex">
@@ -460,8 +531,9 @@ function App() {
                     groups and games stay on this PC. Microsoft WebView2 renders
                     this interface and may send diagnostics to Microsoft.
                     <p>
-                      Open launches roblox.com in separate Edge storage. Offline
-                      Multi never reads passwords or cookies. Forgetting a label
+                      Roblox opens in a separate WebView2 or Edge profile per
+                      label. The browser stores sign-in data. The dashboard
+                      never asks for passwords or cookies. Forgetting a label
                       leaves browser data on disk.
                     </p>
                   </>
@@ -508,9 +580,21 @@ function App() {
               it to exit before starting multi-instance mode.
             </div>
           )}
+          {launchStatus && !remaining && (
+            <div className="warning" role="status">
+              {launchStatus}
+              <button
+                className="icon"
+                title="Dismiss launch result"
+                onClick={() => status("")}
+              >
+                <X />
+              </button>
+            </div>
+          )}
           {remaining > 0 && (
             <div className="warning">
-              Launch queue · {remaining} remaining
+              {launchStatus || "Launch queue"} · {remaining} remaining
               <button onClick={stopQueue}>Cancel queue</button>
             </div>
           )}
@@ -526,7 +610,7 @@ function App() {
                     rows.filter((r) => r.minimized).length +
                     " minimized"
                   : page === 1
-                    ? "Local labels with separate Edge sign-ins"
+                    ? "Local labels with separate Roblox sign-ins"
                     : "Your saved Roblox places"}
               </p>
             </div>
@@ -631,7 +715,7 @@ function App() {
             (!accounts.length ? (
               empty(
                 "Set up your first account",
-                "Add a local label, then open Roblox in Edge to sign in. Offline Multi never asks for a password or cookie.",
+                "Add a local label, then sign in or sign up on Roblox.",
                 "Add your first label",
                 () => edit(),
               )
@@ -742,13 +826,19 @@ function App() {
                         <button
                           className="soft"
                           disabled={remaining > 0}
+                          title={
+                            a.embedded
+                              ? "Open in built-in window"
+                              : "Open in Edge"
+                          }
                           onClick={() => launch([a])}
                         >
                           <ExternalLink />
                           Open
                         </button>
                         <button
-                          title="Edit label and group"
+                          disabled={remaining > 0}
+                          title="Edit account or sign in"
                           className="icon"
                           onClick={() => edit(a)}
                         >
@@ -761,7 +851,7 @@ function App() {
                           onClick={() =>
                             ask({
                               title: "Forget " + a.label + "?",
-                              body: "Sign out on Roblox in this Edge window first. Forget removes the shortcut only. Browser data and signed-in sessions may remain on this PC.",
+                              body: "Sign out of Roblox in each browser you used first. Forget removes the shortcut only. Browser data and signed-in sessions may remain on this PC.",
                               action: "Forget",
                               danger: true,
                               submit: () => update("forget", { id: a.id }),
@@ -815,14 +905,33 @@ function App() {
                       Cancel ({remaining})
                     </button>
                   ) : (
-                    <button
-                      className="primary"
-                      disabled={!selected.length}
-                      onClick={() => launch(selected, true)}
-                    >
-                      <Play />
-                      Open selected
-                    </button>
+                    <>
+                      <button
+                        className={target ? "link" : "primary"}
+                        disabled={!selected.length}
+                        onClick={() => launch(selected, true)}
+                      >
+                        <ExternalLink />
+                        {target ? "Open pages" : "Open selected"}
+                      </button>
+                      {target && (
+                        <>
+                          <button
+                            className="soft"
+                            onClick={() => play(accounts, target, true)}
+                          >
+                            Launch all
+                          </button>
+                          <button
+                            className="primary"
+                            disabled={!selected.length}
+                            onClick={() => play(selected, target)}
+                          >
+                            <Play /> Launch selected
+                          </button>
+                        </>
+                      )}
+                    </>
                   )}
                 </div>
               </>
@@ -869,11 +978,18 @@ function App() {
                         <Trash2 />
                       </button>
                     </div>
-                    <div className="actions">
+                    <div className="actions game-actions">
                       <button className="soft" onClick={() => choose(g.id)}>
                         <Users />
                         Choose accounts
-                        <ArrowRight />
+                      </button>
+                      <button
+                        className="primary"
+                        disabled={!accounts.length || remaining > 0}
+                        onClick={() => play(accounts, g, true)}
+                      >
+                        <Play />
+                        Launch all
                       </button>
                     </div>
                   </article>

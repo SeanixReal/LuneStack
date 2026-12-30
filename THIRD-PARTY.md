@@ -1,8 +1,8 @@
-# Offline Multi 0.4.0 third-party notices
+# LuneStack 0.5.0 third-party notices
 
 The Windows GNU package includes Microsoft WebView2Loader.dll from webview2-com-sys, signed by Microsoft. The separately installed WebView2 runtime is governed by Microsoft terms. See https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution and https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy.
 
-Dependency versions are pinned in Cargo.lock and package-lock.json in the private source repository.
+Dependency versions are pinned in Cargo.lock and package-lock.json in the source repository.
 
 ## react
 MIT License

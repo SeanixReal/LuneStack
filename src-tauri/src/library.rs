@@ -10,6 +10,7 @@ use std::{
     ptr::null_mut,
     sync::Mutex,
 };
+use tauri::Manager;
 use uuid::Uuid;
 use windows_sys::Win32::{Foundation::*, Storage::FileSystem::*, System::Registry::*};
 #[derive(Debug, Clone, Serialize)]
@@ -18,6 +19,7 @@ pub struct Account {
     label: String,
     group: String,
     favorite: bool,
+    embedded: bool,
 }
 #[derive(Clone, Serialize)]
 pub struct Game {
@@ -108,6 +110,7 @@ impl Store {
                     label: label.into(),
                     group: group.into(),
                     favorite: lines.next() == Some("1"),
+                    embedded: lines.next() == Some("webview"),
                 });
             }
         }
@@ -140,6 +143,7 @@ impl Store {
         label: &str,
         group: &str,
         favorite: bool,
+        embedded: bool,
     ) -> Result<Library> {
         let (label, group) = (label.trim(), group.trim());
         if !good(label) || (!group.is_empty() && !good(group)) {
@@ -160,7 +164,11 @@ impl Store {
         };
         write(
             &self.label(&id),
-            &format!("{label}\r\n{group}\r\n{}\r\n", favorite as u8),
+            &format!(
+                "{label}\r\n{group}\r\n{}\r\n{}\r\n",
+                favorite as u8,
+                if embedded { "webview" } else { "edge" }
+            ),
         )?;
         self.load()
     }
@@ -186,19 +194,43 @@ impl Store {
         write(&self.games(), &data)?;
         self.load()
     }
-    fn launch_args(&self, id: &str, game: Option<String>) -> Result<(PathBuf, String)> {
+    fn launch_args(
+        &self,
+        id: &str,
+        game: Option<String>,
+        play: bool,
+        entry: Option<&str>,
+    ) -> Result<(PathBuf, String, Option<String>)> {
         let lib = self.load()?;
-        if !lib.accounts.iter().any(|a| a.id == id) {
-            return Err("Account label no longer exists.".into());
-        }
-        let url = match game {
-            None => "https://www.roblox.com/home".to_string(),
-            Some(g) if lib.games.iter().any(|x| x.id == g) => {
-                format!("https://www.roblox.com/games/{g}")
-            }
-            _ => return Err("Choose a saved destination.".into()),
+        let account = lib
+            .accounts
+            .iter()
+            .find(|a| a.id == id)
+            .ok_or("Account label no longer exists.")?;
+        let url = match entry {
+            Some("login") if !play && game.is_none() => "https://www.roblox.com/login".to_string(),
+            Some("signup") if !play && game.is_none() => "https://www.roblox.com/".to_string(),
+            Some(_) => return Err("Invalid account action.".into()),
+            None => match game {
+                None if !play => "https://www.roblox.com/home".to_string(),
+                Some(g) if lib.games.iter().any(|x| x.id == g) => {
+                    if play {
+                        format!("https://www.roblox.com/games/start?placeId={g}")
+                    } else {
+                        format!("https://www.roblox.com/games/{g}")
+                    }
+                }
+                _ => return Err("Choose a saved destination.".into()),
+            },
         };
-        Ok((self.root.join("Edge").join(id), url))
+        let profile = account.embedded.then(|| account.label.clone());
+        Ok((
+            self.root
+                .join(if account.embedded { "Profiles" } else { "Edge" })
+                .join(id),
+            url,
+            profile,
+        ))
     }
 }
 #[tauri::command]
@@ -212,9 +244,10 @@ pub fn save_account(
     label: String,
     group: String,
     favorite: bool,
+    embedded: bool,
 ) -> Result<Library> {
     let _guard = store.gate.lock().map_err(|_| "Storage unavailable")?;
-    store.save(id, &label, &group, favorite)
+    store.save(id, &label, &group, favorite, embedded)
 }
 #[tauri::command]
 pub fn forget(store: tauri::State<Store>, id: String) -> Result<Library> {
@@ -229,6 +262,34 @@ pub fn forget(store: tauri::State<Store>, id: String) -> Result<Library> {
 pub fn save_game(store: tauri::State<Store>, id: String, name: Option<String>) -> Result<Library> {
     let _guard = store.gate.lock().map_err(|_| "Storage unavailable")?;
     store.game(&id, name)
+}
+// WebView2 can override per-window data directories before profile creation.
+// Check for the policy key without reading policy values or browser data.
+fn ensure_profile_storage(overridden: bool, query: impl Fn(HKEY) -> u32) -> Result<()> {
+    if overridden
+        || [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER]
+            .into_iter()
+            .any(|key| !matches!(query(key), ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND))
+    {
+        return Err(
+            "Cannot verify separate WebView2 folders. Check the UserDataFolder policy or use Edge."
+                .into(),
+        );
+    }
+    Ok(())
+}
+fn check_webview_storage() -> Result<()> {
+    let path = wide(r"SOFTWARE\Policies\Microsoft\Edge\WebView2\UserDataFolder");
+    ensure_profile_storage(env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some(), |key| {
+        let mut opened = null_mut();
+        let status = unsafe { RegOpenKeyExW(key, path.as_ptr(), 0, KEY_QUERY_VALUE, &mut opened) };
+        if status == ERROR_SUCCESS {
+            unsafe {
+                RegCloseKey(opened);
+            }
+        }
+        status
+    })
 }
 fn check_policy() -> Result<()> {
     for key in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
@@ -251,9 +312,53 @@ fn check_policy() -> Result<()> {
     }
     Ok(())
 }
+pub fn allowed_navigation(url: &tauri::Url) -> bool {
+    (url.scheme() == "https"
+        && matches!(url.host_str(), Some("www.roblox.com" | "roblox.com"))
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none())
+        || matches!(url.scheme(), "roblox-player" | "roblox")
+}
+
 #[tauri::command]
-pub fn open_account(store: tauri::State<Store>, id: String, game: Option<String>) -> Result<()> {
-    let (folder, url) = store.launch_args(&id, game)?;
+pub async fn open_account(
+    app: tauri::AppHandle,
+    store: tauri::State<'_, Store>,
+    entry: Option<String>,
+    id: String,
+    game: Option<String>,
+    play: Option<bool>,
+) -> Result<()> {
+    let (folder, url, profile) =
+        store.launch_args(&id, game, play.unwrap_or(false), entry.as_deref())?;
+    if let Some(name) = profile {
+        check_webview_storage()?;
+        let url = tauri::Url::parse(&url).map_err(|_| "Invalid Roblox URL.")?;
+        let label = format!("profile-{id}");
+        let title = format!("{name} · www.roblox.com");
+        if let Some(window) = app.get_webview_window(&label) {
+            window
+                .set_title(&title)
+                .map_err(|_| "Cannot update profile.")?;
+            window.navigate(url).map_err(|_| "Cannot open Roblox.")?;
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        } else {
+            fs::create_dir_all(&folder).map_err(io)?;
+            tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(url))
+                .title(title)
+                .inner_size(1020., 740.)
+                .data_directory(folder)
+                .disable_drag_drop_handler()
+                .devtools(false)
+                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+                .build()
+                .map_err(|_| "Cannot open the built-in window. Try Edge in Edit account.")?;
+        }
+        return Ok(());
+    }
     check_policy()?;
     let exe = ["ProgramFiles(x86)", "ProgramFiles"]
         .iter()
@@ -279,6 +384,36 @@ pub fn open_account(store: tauri::State<Store>, id: String, game: Option<String>
 mod tests {
     use super::*;
     #[test]
+    fn profile_overrides_fail_closed() {
+        assert!(ensure_profile_storage(false, |_| ERROR_FILE_NOT_FOUND).is_ok());
+        assert!(ensure_profile_storage(true, |_| ERROR_PATH_NOT_FOUND).is_err());
+        assert!(ensure_profile_storage(false, |_| ERROR_ACCESS_DENIED).is_err());
+        for target in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
+            assert!(ensure_profile_storage(false, |key| if key == target {
+                ERROR_SUCCESS
+            } else {
+                ERROR_FILE_NOT_FOUND
+            })
+            .is_err());
+        }
+    }
+    #[test]
+    fn profile_navigation() {
+        assert!(allowed_navigation(
+            &tauri::Url::parse("https://www.roblox.com/login").unwrap()
+        ));
+        for bad in [
+            "http://www.roblox.com",
+            "https://roblox.com.example.org",
+            "https://bob@roblox.com",
+            "https://www.roblox.com:8080",
+            "http://tauri.localhost",
+            "file:///C:/",
+        ] {
+            assert!(!allowed_navigation(&tauri::Url::parse(bad).unwrap()));
+        }
+    }
+    #[test]
     fn old_library() {
         let root = env::temp_dir().join(Uuid::new_v4().to_string());
         let store = Store::new(root.clone());
@@ -288,20 +423,50 @@ mod tests {
         let list = store.load().unwrap();
         assert!(list.accounts[0].favorite);
         assert_eq!(list.accounts[0].group, "Team A");
-        let (dir, url) = store
-            .launch_args(id, Some(list.games[0].id.clone()))
+        let (dir, url, profile) = store
+            .launch_args(id, Some(list.games[0].id.clone()), false, None)
             .unwrap();
         assert_eq!(url, "https://www.roblox.com/games/92345678901234567");
+        assert!(profile.is_none());
         assert_eq!(dir, root.join("Edge").join(id));
-        store.save(Some(id.into()), "New", "Group", false).unwrap();
-        assert_eq!(store.launch_args(id, None).unwrap().0, dir);
-        assert!(store.save(None, "NEW", "", false).is_err());
-        assert!(store.launch_args("../", None).is_err());
+        store
+            .save(Some(id.into()), "New", "Group", false, false)
+            .unwrap();
+        assert_eq!(store.launch_args(id, None, false, None).unwrap().0, dir);
+        assert_eq!(
+            store
+                .launch_args(id, Some("92345678901234567".into()), true, None)
+                .unwrap()
+                .1,
+            "https://www.roblox.com/games/start?placeId=92345678901234567"
+        );
+        assert!(store.launch_args(id, None, true, None).is_err());
+        assert!(store.save(None, "NEW", "", false, false).is_err());
+        assert!(store.launch_args("../", None, false, None).is_err());
         assert!(store.game("123 --flag", Some("oops".into())).is_err());
-        assert!(store.launch_args(id, Some("25".into())).is_err());
+        assert!(store
+            .launch_args(id, Some("25".into()), true, None)
+            .is_err());
         store.game("92345678901234567", None).unwrap();
         assert!(store.load().unwrap().games.is_empty());
         assert!(!dir.exists());
+        store
+            .save(Some(id.into()), "New", "Group", false, true)
+            .unwrap();
+        let (folder, login, name) = store.launch_args(id, None, false, Some("login")).unwrap();
+        assert_eq!(folder, root.join("Profiles").join(id));
+        assert_eq!(name.as_deref(), Some("New"));
+        assert_eq!(login, "https://www.roblox.com/login");
+        assert_eq!(
+            store
+                .launch_args(id, None, false, Some("signup"))
+                .unwrap()
+                .1,
+            "https://www.roblox.com/"
+        );
+        assert!(store
+            .launch_args(id, None, false, Some("https://example.org"))
+            .is_err());
         fs::remove_file(store.label(id)).unwrap();
         fs::remove_file(store.games()).unwrap();
         fs::remove_dir(root.join("Labels")).unwrap();

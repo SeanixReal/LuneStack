@@ -1,61 +1,63 @@
-# Offline Multi 0.4.0
+<p align="center">
+  <img src="src/lunestack.svg" width="84" alt="">
+</p>
 
-A Windows x64 dashboard for Roblox Player built with Rust, Tauri 2, React and TypeScript. The dashboard runs locally with packaged artwork and no developer server, app analytics, licensing service or updater. Microsoft WebView2 can make background connections.
+<h1 align="center">LuneStack</h1>
 
-## Install or upgrade
+<p align="center"><strong>One Windows dashboard for your Roblox sessions.</strong><br>
+Give each window a name, launch a saved game across selected profiles and tile the players on your desktop.</p>
 
-Download **OfflineMulti-Windows-x64.zip** from the [private releases page](https://github.com/SeanixReal/OfflineMulti/releases). Extract the whole archive to a new folder. Keep the bundled Microsoft WebView2Loader.dll beside OfflineMulti.exe. Run the unsigned executable as a regular user. The dashboard needs the Microsoft Edge WebView2 Runtime. Opening account pages also needs Microsoft Edge.
+<p align="center">
+  <a href="https://github.com/SeanixReal/LuneStack/releases/latest"><strong>Download for Windows x64</strong></a> &nbsp;·&nbsp;
+  <a href="docs/wiki/Home.md">Wiki</a> &nbsp;·&nbsp;
+  <a href="CONTRIBUTING.md">Contribute</a> &nbsp;·&nbsp;
+  <a href="LICENSE">MIT license</a>
+</p>
 
-The [previous WPF version](https://github.com/SeanixReal/OfflineMulti/releases/tag/v0.3.0) remains available. Close one version before using the other. Existing labels, groups, favorites, place IDs and Edge folders are used in place. No import or conversion runs on startup. Window nicknames remain temporary.
+![Four session cards with custom nicknames, focus controls and a layout picker](docs/dashboard.png)
 
-![Session cards with sample data](docs/dashboard.png)
+## Start here
 
-## Sessions
+1. Download **LuneStack-Windows-x64.zip** from [Releases](https://github.com/SeanixReal/LuneStack/releases). Extract it to a fresh folder. Keep the bundled DLL beside the unsigned executable. Run **LuneStack.exe** as a regular user. You need the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) and the official Roblox Player for Windows.
+2. Already playing? Open **Sessions** to focus, minimize, restore or tile the windows. Nicknames last for the current session.
+3. Open **Accounts** to create local labels. Use the built-in browser or Edge to sign in on Roblox. Group and star the labels you use most.
+4. In **Games**, save a public place link. Choose **Launch all** or **Choose accounts → Launch selected**. Review the list before you confirm. Roblox or Windows may still ask you to approve a launch.
 
-- Open, minimized and background player states are detected every two seconds. An open window does not establish sign-in or game connectivity. Use **Focus**, **Minimize** and **Restore** on each card.
-- Select the pencil. Choose a saved label from the suggestions or enter a temporary nickname up to 32 characters. Clear the nickname to reset. Closing the window or dashboard clears the association. The dashboard never guesses account identities.
-- With at least two players, choose **Grid**, **Side by side** or **Stacked** and press **Tile all**. The helper uses the dashboard monitor work area and minimizes itself. Windowed mode works best. Windows can limit focus changes and player minimum sizes may constrain tiling.
-- Choose a color swatch under Appearance. Dusk Layers, Signal and Orbit are local themes. See the [brand boards](docs/BRANDING.md). All screenshots use fictional test data.
+> [!WARNING]
+> Multi-instance mode is optional. Start it before opening Roblox and keep the dashboard running. This is an independent project. Roblox can change or restrict compatibility, and account safety cannot be guaranteed. Read [Roblox’s guidance](https://en.help.roblox.com/hc/en-us/articles/24275616578708-Anti-cheat-Messages) and respect each experience’s rules.
 
-## Accounts
+## Inside the app
 
-![Account list with two sample labels selected](docs/accounts.png)
+| Accounts | Games |
+| --- | --- |
+| [![Selecting two profiles and a saved destination](docs/accounts.png)](docs/accounts.png) | [![Saved places and launch controls](docs/games.png)](docs/games.png) |
+| Filter by group or favorite. Review exactly who will launch. | Open a saved place for everyone or pick a subset. |
 
-1. Click **Add account**, then enter a label and optional group. Never paste a password, cookie or sign-in code.
-2. Select **Open**. Sign in on the official Roblox site in the Edge window. Each label has a separate browser data directory, without manual Chrome setup. These use disk space. Edge may require a new login. A managed [Edge UserDataDir policy](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/userdatadir) can override the folder choice, so the launcher refuses to open profiles when it detects this policy.
-3. Star favorites, use the pencil to edit a name or group, search both fields, or filter by group and favorites. Select the heading checkbox to select or deselect visible rows. Hidden selections remain selected. **Clear** clears all.
-4. Choose Roblox home or a saved game from the bottom menu. **Open selected** confirms the full selection, then requests pages 1.5 seconds apart. Cancel stops pending requests. Verify each account and press Play yourself. The helper cannot tell who is signed in.
-5. **Rename** keeps the browser ID. **Forget** removes only the shortcut. Sign out of Roblox in Edge first. Browser files and valid sessions can remain on disk. Recreating a label generates a fresh ID.
+<details>
+<summary>More screenshots and design notes</summary>
 
-## Games
+[Profile setup](docs/profile.png) · [Nicknames](docs/nickname.png) · [Compact layout](docs/small.png) · [First run](docs/empty.png) · [Brand moodboard](docs/BRANDING.md)
 
-![Games in the Orbit theme](docs/games.png)
+Screenshots show the compiled interface with fictional data. The landscape illustrations are decorative.
 
-**Save game** accepts a positive numeric place ID or a public Roblox game URL. Only the name and numeric place ID are stored. Private server codes, link queries and fragments are discarded. Use the pencil to rename a game or the trash icon to remove it. **Choose accounts** sets the destination and takes you to Accounts. Illustrations are local decorations, not downloaded game previews.
+</details>
 
-## Optional multi-instance mode
+## Where your data goes
 
-Off by default. Roblox [warns against software that changes how Roblox works](https://en.help.roblox.com/hc/en-us/articles/24275616578708-Anti-cheat-Messages). Account enforcement is possible. Leave this feature off if you cannot accept that risk.
+The Rust host and bundled React dashboard run locally. There is no LuneStack server, analytics service or automatic updater. **Sign in only on Roblox.** Browser profiles retain sensitive session data. LuneStack does not extract passwords or cookies. Microsoft WebView2 may send [diagnostics](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy). Sign-in, game launches and gameplay require internet access.
 
-Close all players before choosing **Start**. A background player may still hold a Windows lock after its window closes. The dashboard shows the process ID while it remains. Wait for it to exit and retry. No player is force-closed. Active means both local names were reserved. It cannot guarantee a second session. Keep the dashboard open until extra clients are closed. Stopping or exiting may close extra windows.
+Upgrading from Offline Multi? Existing labels, saved games and Edge profiles stay in place. Choosing the built-in window requires a fresh sign-in. See [Accounts and privacy](docs/wiki/Accounts-and-privacy.md) before forgetting a label or sharing logs.
 
-## Local data and network scope
+## Build and contribute
 
-- The app reads and writes plain text under %LOCALAPPDATA%\OfflineMulti. Labels contains one random ID filename per account. Each record holds the label, group and favorite flag. games.txt stores tab-separated IDs and names. The theme is stored in WebView2 local storage.
-- Edge manages Edge\<ID> beneath the same root. Offline Multi passes the folder path to Edge and does not read its contents. Anyone using the same Windows login may be able to use saved sessions. Never upload this folder.
-- Only a built-in page can load in the dashboard. Its content security policy limits connections to local Tauri IPC. There are no remote fonts, game requests, app telemetry or developer backend. The Edge launcher accepts only known IDs and fixed Roblox destinations. The app has regular user permissions without a dedicated OS sandbox.
-- The [WebView2 runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/data-privacy) has its own diagnostics and SmartScreen services. Microsoft may receive information under its [privacy statement](https://privacy.microsoft.com/privacystatement). The embedded browser is configured to limit background networking. During testing the runtime still established HTTPS connections. Their contents were not inspected. This build is not air-gapped. User-launched Edge windows and Roblox use the internet independently.
-
-## Build and test
-
-Use PowerShell 7, Node 22.12+ or 24, npm and stable Windows x64 Rust. The release was tested with Rust GNU and MinGW-w64 gcc and windres. The build also supports an MSVC host with C++ build tools and Windows SDK. It needs no Tauri CLI. Dependency installation needs the internet.
+On Windows with PowerShell 7, Node.js 24, Rust and the [Windows build tools](docs/wiki/Building-and-testing.md), run
 
 ```powershell
-npm ci --no-audit --no-fund
+npm ci
 .\build.ps1
-.\test.ps1 -Screens -Smoke
+.\test.ps1 -Screens
 ```
 
-The build writes the portable app and ZIP to release. Run build before tests so Tauri can embed dist. The test suite uses isolated lock names and temporary files. Screens requires Edge and regenerates screenshots through a mocked Tauri bridge. Smoke starts the real dashboard, checks basic controls and samples the process tree for network endpoints without interacting with players. Network sampling is observational.
+Explore the [architecture](docs/ARCHITECTURE.md), [troubleshooting guide](docs/wiki/Troubleshooting.md) or [contributing guide](CONTRIBUTING.md). Report vulnerabilities [privately](SECURITY.md).
 
-See [architecture and validation](docs/ARCHITECTURE.md) and [third-party notices](THIRD-PARTY.md).
+Licensed under [MIT](LICENSE). See [third-party notices](THIRD-PARTY.md). LuneStack is independent of Roblox Corporation.

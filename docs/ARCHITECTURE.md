@@ -1,13 +1,17 @@
-# Offline Multi architecture
+# LuneStack architecture
 
 ```mermaid
 flowchart LR
   R[React + TypeScript] -->|Tauri IPC| T[Rust commands]
   T --> D[Windows APIs]
   T --> L[Labels and saved places]
-  T -->|Explicit Open only| E[Separate Edge window]
-  E --> W[Roblox website]
-  W -->|User selects Play| P[Roblox Player]
+  T -->|User requests profile| E{Saved browser choice}
+  E --> B[Isolated WebView2 window]
+  E --> X[Separate Edge window]
+  B --> W[Roblox website]
+  X --> W
+  W -->|Launch request or Play| P[Roblox Player]
+  D -->|New player observed| R
   D -->|Window controls| P
   V[WebView2 runtime] -->|Renders bundled assets| R
   V -. Microsoft diagnostics possible .-> M[Microsoft services]
@@ -19,10 +23,12 @@ flowchart LR
 - Rust validates record IDs, labels, groups and numeric place IDs. It derives paths from the local data root. Rewrites use a temporary file and Windows replace semantics. No implicit data conversion occurs. The dashboard stores no account tokens.
 - The Windows adapter filters by RobloxPlayerBeta.exe, window class WINDOWSCLIENT and process ID. It does not read player titles or memory. Actions recheck the window owner before dispatch. Temporary names depend on the process and window pair.
 - Multi-instance mode holds two optional session-local mutexes. A dedicated owner thread acquires ROBLOX_singletonMutex and reserves the name ROBLOX_singletonEvent with a second mutex. Partial acquisition unwinds on that thread. Stopping signals the worker and waits for cleanup. Closing while active requires confirmation.
-- The user initiates Edge launches. The launch queue fixes a snapshot of selected labels and the game at confirmation. Cancellation leaves opened pages alone. The launcher uses a fixed Edge executable path, a separate user-data directory per label and a fixed Roblox host. No shell command interpolation or login capture.
-- Browser arguments apply only to the embedded WebView2 view. They are not a firewall. No system-wide policies, diagnostics preferences or firewall rules were changed.
+- Each label has a random ID and a browser preference on line four. Older records default to Edge. The Edge path and per-label data folders come from Rust. Browser windows receive only fixed Roblox links constructed from validated inputs.
+- Built-in windows use separate WebView2 data directories. Their top-level navigation allows HTTPS on roblox.com and www.roblox.com plus Roblox protocol handoffs. New windows are denied. Remote views have no dashboard capabilities and the host rejects their app command invocations. Closing one does not stop multi-instance mode.
+- The [launch queue](wiki/Launching-games.md) takes a snapshot of the confirmed labels and place ID. New player detection measures process changes only. It does not inspect Roblox login state or player memory.
+- Network restrictions on the local dashboard do not apply to the online profiles or replace a firewall. WebView2 may contact Microsoft. LuneStack does not change Windows policies or firewall settings.
 
-## Migration checks
+## Validation scope
 
 | Area | Validation |
 |---|---|
@@ -31,6 +37,6 @@ flowchart LR
 | Layouts | Checked bounds, coverage and non-overlap for 1 to 128 windows with a negative monitor origin, across three layouts. |
 | React | Tested game URL validation, filtering, selection, queue timing and failure handling. Rendered mock sessions in desktop and narrow views. |
 | Windows | Started the packaged application and checked its native accessibility tree for rendered controls. Sampled the host and WebView2 processes. Observed outbound HTTPS from WebView2. |
-| Still unverified | Real multi-account authentication, two live Roblox games and repositioning real game windows. No user credentials were used. |
+| Live observation | Five running Windows players were detected during development with the previous helper active. The new launch queue was exercised with simulated processes. Real in-app authentication and successful joins for each selected account remain unverified. |
 
 The main entry points are [the Rust host](../src-tauri/src/main.rs), [window management](../src-tauri/src/desktop.rs), [storage and launch logic](../src-tauri/src/library.rs), [the UI](../src/main.tsx) and [the TypeScript state logic](../src/model.ts).

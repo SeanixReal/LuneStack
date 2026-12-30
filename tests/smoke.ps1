@@ -1,4 +1,4 @@
-param([string]$File=".\OfflineMulti.exe",[int]$Samples=15)
+param([string]$File=".\LuneStack.exe",[int]$Samples=15)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
