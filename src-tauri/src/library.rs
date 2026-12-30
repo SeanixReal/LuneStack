@@ -263,6 +263,34 @@ pub fn save_game(store: tauri::State<Store>, id: String, name: Option<String>) -
     let _guard = store.gate.lock().map_err(|_| "Storage unavailable")?;
     store.game(&id, name)
 }
+// WebView2 can override per-window data directories before profile creation.
+// Check for the policy key without reading policy values or browser data.
+fn ensure_profile_storage(overridden: bool, query: impl Fn(HKEY) -> u32) -> Result<()> {
+    if overridden
+        || [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER]
+            .into_iter()
+            .any(|key| !matches!(query(key), ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND))
+    {
+        return Err(
+            "Cannot verify separate WebView2 folders. Check the UserDataFolder policy or use Edge."
+                .into(),
+        );
+    }
+    Ok(())
+}
+fn check_webview_storage() -> Result<()> {
+    let path = wide(r"SOFTWARE\Policies\Microsoft\Edge\WebView2\UserDataFolder");
+    ensure_profile_storage(env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some(), |key| {
+        let mut opened = null_mut();
+        let status = unsafe { RegOpenKeyExW(key, path.as_ptr(), 0, KEY_QUERY_VALUE, &mut opened) };
+        if status == ERROR_SUCCESS {
+            unsafe {
+                RegCloseKey(opened);
+            }
+        }
+        status
+    })
+}
 fn check_policy() -> Result<()> {
     for key in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
         let status = unsafe {
@@ -305,11 +333,7 @@ pub async fn open_account(
     let (folder, url, profile) =
         store.launch_args(&id, game, play.unwrap_or(false), entry.as_deref())?;
     if let Some(name) = profile {
-        if env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some() {
-            return Err(
-                "WebView2 storage is overridden. Use separate Edge profiles instead.".into(),
-            );
-        }
+        check_webview_storage()?;
         let url = tauri::Url::parse(&url).map_err(|_| "Invalid Roblox URL.")?;
         let label = format!("profile-{id}");
         let title = format!("{name} · www.roblox.com");
@@ -359,6 +383,20 @@ pub async fn open_account(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn profile_overrides_fail_closed() {
+        assert!(ensure_profile_storage(false, |_| ERROR_FILE_NOT_FOUND).is_ok());
+        assert!(ensure_profile_storage(true, |_| ERROR_PATH_NOT_FOUND).is_err());
+        assert!(ensure_profile_storage(false, |_| ERROR_ACCESS_DENIED).is_err());
+        for target in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
+            assert!(ensure_profile_storage(false, |key| if key == target {
+                ERROR_SUCCESS
+            } else {
+                ERROR_FILE_NOT_FOUND
+            })
+            .is_err());
+        }
+    }
     #[test]
     fn profile_navigation() {
         assert!(allowed_navigation(

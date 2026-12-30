@@ -9,6 +9,8 @@
 
 Switching browsers does not transfer sessions. Check the account on Roblox after signing in. Labels are private nicknames and do not prove which user is signed in. Groups and favorites help filter the list.
 
+On managed PCs, [WebView2 policy](https://learn.microsoft.com/microsoft-edge/webview2/reference/win32/webview2-idl) can override separate folders. LuneStack refuses built-in profiles if a UserDataFolder policy key exists, its status is unreadable or a user-data environment override is present. This conservative check can affect policies for other apps. Use Edge if available or ask the device administrator.
+
 ## What stays on disk
 
 The app preserves the existing `%LOCALAPPDATA%\OfflineMulti` folder. Labels and games are plain text. **Edge** and **Profiles** contain sensitive browser data, including session cookies. Never share those folders. Other programs running as the same Windows user may have access. Separate profiles help keep sign-ins apart and do not isolate untrusted software.
