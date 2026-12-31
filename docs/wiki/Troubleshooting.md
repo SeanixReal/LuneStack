@@ -4,6 +4,7 @@
 
 Turn on **Sessions → Session alerts** to check open players every ten seconds. This setting starts off each time you open LuneStack.
 
+- **Disconnected** appears when the player log reports a lost game connection. If Roblox reconnects successfully, the warning clears. Otherwise choose **Recover** for that profile. This opens the usual confirmation without pressing Roblox’s Reconnect button.
 - **Verification requested** means Roblox asked for a check after a previous game join. Check the username. A CAPTCHA alone does not prove an account change.
 - **Account changed** means the same player joined as a different user than it did on its first recorded game connection. The alert clears if it rejoins as the original user.
 
