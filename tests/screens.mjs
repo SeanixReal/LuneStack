@@ -64,6 +64,10 @@ try {
       },
       transformCallback: () => 1,
       invoke: async (name, args) => {
+        if (name === "join_status") {
+          window.joinChecks = (window.joinChecks || 0) + 1;
+          return window.joinState || "waiting";
+        }
         if (name === "snapshot")
           return { players: [...players], background: [], active };
         if (name === "control" && args.action === "close") {
@@ -212,11 +216,16 @@ try {
   await page.getByText(/Queue paused/).waitFor();
   await shot("verification");
   await click("Resume");
-  await page.getByText(/Check Blue Moon in Roblox/).waitFor({ timeout: 12000 });
+  await page.waitForFunction(() => window.joinChecks >= 1, null, {
+    timeout: 12000,
+  });
   // Stay past the ordinary 1.5s queue delay without approving the next account.
   await page.waitForTimeout(2000);
   assert.equal(await page.evaluate(() => window.requests.length), 1);
-  await click("In game · Launch next");
+  await shot("joining");
+  await page.evaluate(() => {
+    window.joinState = "joined";
+  });
   await page.waitForFunction(() => window.requests.length === 2, null, {
     timeout: 16000,
   });
@@ -241,7 +250,7 @@ try {
   await click("Relaunch");
   assert.deepEqual(await page.evaluate(() => window.closedPlayers), []);
   await page.getByLabel(/Close these 2 windows/).check();
-  await page.getByText(/Confirm each account is in-game/).waitFor();
+  await page.getByLabel(/Launch next after Roblox logs/).uncheck();
   await shot("recover");
   await click("Relaunch");
   await page.getByText(/Check Blue Moon in Roblox/).waitFor({ timeout: 11000 });
@@ -277,7 +286,9 @@ try {
     play: true,
   });
   assert.equal(await automatic.isDisabled(), true);
-  await page.getByText(/Check Blue Moon in Roblox/).waitFor({ timeout: 12000 });
+  await button("Check manually").waitFor({ timeout: 12000 });
+  await click("Check manually");
+  await page.getByText(/Check Blue Moon in Roblox/).waitFor();
   await page
     .getByRole("button", { name: /Sessions/ })
     .first()

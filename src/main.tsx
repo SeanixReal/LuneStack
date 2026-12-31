@@ -188,6 +188,14 @@ function Modal({ prompt, close }: { prompt: Prompt; close: () => void }) {
     </dialog>
   );
 }
+function AutoAdvance() {
+  return (
+    <label className="tick">
+      <input type="checkbox" name="advance" defaultChecked />
+      Launch next after Roblox logs a game join
+    </label>
+  );
+}
 function RecoveryProfiles({
   accounts,
   rows,
@@ -263,9 +271,7 @@ function RecoveryProfiles({
           sessions.
         </label>
       )}
-      {selected.length > 1 && (
-        <p>Confirm each account is in-game before the next one opens.</p>
-      )}
+      {selected.length > 1 && <AutoAdvance />}
     </>
   );
 }
@@ -291,6 +297,8 @@ function App() {
   const [autoOpen, setAutoOpen] = useState(savedAutoOpen);
   const launchSequence = useRef(0);
   const [reviewing, review] = useState("");
+  const manualCheck = useRef(false);
+  const [checking, setChecking] = useState(false);
   const pauseRef = useRef(false);
   const pause = (value: boolean) => {
     if (!value) review("");
@@ -300,7 +308,10 @@ function App() {
   const isPaused = () => pauseRef.current;
   const progress = (count: number) => {
     setRemaining(count);
-    if (!count) pause(false);
+    if (!count) {
+      pause(false);
+      setChecking(false);
+    }
   };
   const [launchStatus, status] = useState("");
   const cancel = useRef(() => {}),
@@ -637,7 +648,14 @@ function App() {
             }),
           async () => (await invoke<Snapshot>("snapshot")).players,
         );
-        await beginLaunch(list, destination, needsMode, initial.active, keep);
+        await beginLaunch(
+          list,
+          destination,
+          needsMode,
+          initial.active,
+          form.has("advance"),
+          keep,
+        );
       },
     });
   }
@@ -674,9 +692,7 @@ function App() {
               {list.length} profiles · {list.map((a) => a.label).join(" · ")}
             </p>
           )}
-          {list.length > 1 && (
-            <p>Confirm each account is in-game before the next one opens.</p>
-          )}
+          {list.length > 1 && <AutoAdvance />}
           Launching an active account can disconnect it.
           {needsMode && !active && (
             <p>This starts multi-instance mode. Your account may be at risk.</p>
@@ -684,7 +700,8 @@ function App() {
         </>
       ),
       action: "Launch " + list.length,
-      submit: () => beginLaunch(list, destination, needsMode, active),
+      submit: (form) =>
+        beginLaunch(list, destination, needsMode, active, form.has("advance")),
     });
   }
   async function beginLaunch(
@@ -692,6 +709,7 @@ function App() {
     destination: Game,
     needsMode: boolean,
     expectedActive: boolean,
+    advance: boolean,
     keep?: Snapshot["players"],
   ) {
     const initial = await invoke<Snapshot>("snapshot");
@@ -763,6 +781,41 @@ function App() {
           expected = [...snapshot.players, found];
           setRows((prev) => markRequest(prev, found, a.id));
           if (a !== list[list.length - 1]) {
+            if (advance) {
+              manualCheck.current = false;
+              setChecking(true);
+              status("Waiting for " + a.label + " to join");
+              let confirmations = 0;
+              for (let attempts = 0; attempts < 120 && !manualCheck.current;) {
+                await new Promise((resolve) => setTimeout(resolve, 1000));
+                if (abort.signal.aborted) return;
+                if (manualCheck.current) break;
+                if (isPaused()) {
+                  confirmations = 0;
+                  continue;
+                }
+                attempts++;
+                const result = await invoke<string>("join_status", {
+                  pid: found.pid,
+                  window: found.window,
+                  game: destination.id,
+                }).catch(() => "unavailable");
+                if (abort.signal.aborted) return;
+                if (result === "duplicate")
+                  throw Error("The same account joined twice. Check Sessions.");
+                if (result === "wrong")
+                  throw Error("A different game opened. Check Sessions.");
+                if (manualCheck.current || result === "unavailable") break;
+                confirmations =
+                  !isPaused() && result === "joined" ? confirmations + 1 : 0;
+                if (confirmations >= 2) {
+                  setChecking(false);
+                  status("");
+                  return;
+                }
+              }
+              setChecking(false);
+            }
             review("Check " + a.label + " in Roblox");
             pause(true);
             return;
@@ -909,9 +962,20 @@ function App() {
                     ? reviewing
                       ? "Check the username in-game. Cancel if Roblox shows Home or the wrong account."
                       : "Resume after verification."
-                    : "Pause for CAPTCHA or sign-in."}
+                    : checking
+                      ? "Waiting for Roblox. Complete any verification in the player."
+                      : "Pause for CAPTCHA or sign-in."}
                 </small>
               </div>
+              {checking && (
+                <button
+                  onClick={() => {
+                    manualCheck.current = true;
+                  }}
+                >
+                  Check manually
+                </button>
+              )}
               <button key={reviewing || "pause"} onClick={() => pause(!paused)}>
                 {reviewing
                   ? "In game · Launch next"
