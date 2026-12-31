@@ -57,7 +57,19 @@ pub struct Alert {
     reason: &'static str,
 }
 
+#[derive(Default)]
+pub struct LogWatch(Watch);
+#[derive(serde::Serialize)]
+pub struct LogEvent {
+    time: String,
+    pid: u32,
+    window: usize,
+    kind: &'static str,
+}
 fn inspect(watch: &Watch) -> Option<Vec<Alert>> {
+    poll(watch, None)
+}
+fn poll(watch: &Watch, mut events: Option<&mut Vec<LogEvent>>) -> Option<Vec<Alert>> {
     let players = scan().ok()?.players;
     let starts: HashMap<_, _> = players
         .iter()
@@ -91,6 +103,28 @@ fn inspect(watch: &Watch) -> Option<Vec<Alert>> {
         keep.insert(path.clone());
         let cursor = cache.entry(path).or_default();
         if cursor.update(file, created).is_none() {
+            continue;
+        }
+        if let Some(out) = events.as_deref_mut() {
+            let Some(pid) = cursor.history.events.iter().rev().find_map(|(_, t, _)| {
+                owner(*t).filter(|id| starts.get(id).is_some_and(|&s| fresh(s)))
+            }) else {
+                continue;
+            };
+            if let Some(p) = players.iter().find(|p| p.pid == pid) {
+                out.extend(
+                    cursor
+                        .history
+                        .events
+                        .iter()
+                        .map(|(time, _, kind)| LogEvent {
+                            time: time.clone(),
+                            pid,
+                            window: p.window,
+                            kind,
+                        }),
+                );
+            }
             continue;
         }
         let Some((thread, reason)) = cursor.history.alert() else {
@@ -129,6 +163,24 @@ pub async fn session_alerts(app: tauri::AppHandle, enabled: bool) -> Vec<Alert> 
     .unwrap_or_default()
 }
 
+#[tauri::command]
+pub async fn live_events(app: tauri::AppHandle, enabled: bool) -> crate::Result<Vec<LogEvent>> {
+    use tauri::Manager;
+    let state = app.state::<std::sync::Arc<LogWatch>>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut events = Vec::new();
+        if enabled {
+            poll(&state.0, Some(&mut events)).ok_or("Roblox logs unavailable")?;
+            events.sort_by(|a, b| b.time.cmp(&a.time));
+            events.truncate(100);
+        } else if let Ok(mut cache) = state.0 .0.lock() {
+            cache.clear();
+        }
+        Ok(events)
+    })
+    .await
+    .map_err(|_| "Log reader stopped")?
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,6 +191,9 @@ mod tests {
         for _ in 0..6 {
             inspect(&state).unwrap();
         }
+        let mut events = Vec::new();
+        poll(&state, Some(&mut events)).unwrap();
+        println!("{} local events", events.len());
         for alert in inspect(&state).unwrap() {
             println!("PID {} {}", alert.pid, alert.reason)
         }

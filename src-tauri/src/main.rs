@@ -33,6 +33,7 @@ fn main() {
             open_nvidia_panel,
             joins::join_status,
             monitor::session_alerts,
+            monitor::live_events,
             joins::playing_windows,
             set_mode,
             tile,
@@ -62,6 +63,7 @@ fn main() {
                 .build(),
         )
         .manage(Mode::default())
+        .manage(std::sync::Arc::new(monitor::LogWatch::default()))
         .manage(std::sync::Arc::new(monitor::Watch::default()))
         .manage(auto_open::Pending::default())
         .manage(Store::new(root))
