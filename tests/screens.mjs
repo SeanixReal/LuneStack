@@ -56,6 +56,10 @@ try {
     window.closedPlayers = [];
     window.finishedLaunches = [];
     window.playClicks = [];
+    window.keys = [];
+    const repeat = window.setInterval.bind(window);
+    window.setInterval = (fn, ms, ...args) =>
+      repeat(fn, ms === 600000 ? 100 : ms, ...args);
     let seq = 0;
     window.__TAURI_INTERNALS__ = {
       metadata: {
@@ -68,6 +72,15 @@ try {
           window.joinChecks = (window.joinChecks || 0) + 1;
           return window.joinState || "waiting";
         }
+        if (name === "session_alerts")
+          return args.enabled
+            ? [{ ...players[4], reason: window.alertType || "changed" }]
+            : [];
+        if (name === "playing_windows") return [players[0]];
+        if (name === "control" && args.action === "space") {
+          window.keys.push(args);
+          return;
+        }
         if (name === "snapshot")
           return { players: [...players], background: [], active };
         if (name === "control" && args.action === "close") {
@@ -78,7 +91,12 @@ try {
           window.closedPlayers.push(players.splice(i, 1)[0].pid);
           return;
         }
+        if (name === "open_nvidia_panel") {
+          window.panelOpened = true;
+          return;
+        }
         if (name === "end_auto_open") {
+          if (args.launched) window.lastHandoff = args.id;
           window.finishedLaunches.push(args.id);
           return;
         }
@@ -133,6 +151,20 @@ try {
     await click("Save");
   }
   await shot("dashboard");
+  const idle = page.getByRole("switch", { name: "Anti-AFK" });
+  assert.equal(await idle.isChecked(), false);
+  assert.deepEqual(await page.evaluate(() => window.keys), []);
+  await idle.check();
+  await page.waitForFunction(() => window.keys.length > 0);
+  await idle.uncheck();
+  const sent = await page.evaluate(() => window.keys);
+  assert.ok(
+    sent.every(
+      (k) => k.pid === 14160 && k.window === 6001 && k.action === "space",
+    ),
+  );
+  await page.waitForTimeout(250);
+  assert.deepEqual(await page.evaluate(() => window.keys), sent);
   await page.setViewportSize({ width: 760, height: 540 });
   await shot("sessions-compact");
   await page.setViewportSize({ width: 1120, height: 760 });
@@ -207,6 +239,14 @@ try {
     name: "Automatically open Roblox",
   });
   assert.equal(await automatic.isChecked(), true);
+  await click("Performance");
+  const background = page.getByRole("switch", { name: "Background launch" });
+  assert.equal(await background.isChecked(), false);
+  await background.check();
+  await shot("performance");
+  await click("Open NVIDIA Control Panel");
+  await page.waitForFunction(() => window.panelOpened === true);
+  await page.getByRole("button", { name: /Games 4/ }).click();
   await click("Choose accounts");
   await page.getByLabel("Destination").waitFor();
   await click("Launch selected");
@@ -223,6 +263,7 @@ try {
   await page.waitForTimeout(2000);
   assert.equal(await page.evaluate(() => window.requests.length), 1);
   await shot("joining");
+  assert.equal(await page.evaluate(() => window.lastHandoff), 1);
   await page.evaluate(() => {
     window.joinState = "joined";
   });
@@ -230,7 +271,7 @@ try {
     timeout: 16000,
   });
   assert.deepEqual(await page.evaluate(() => window.requests), [
-    { id: "0", game: "13000", play: true, autoOpenId: 1 },
+    { id: "0", game: "13000", play: true, background: true, autoOpenId: 1 },
     { id: "1", game: "13000", play: true },
   ]);
   assert.deepEqual(await page.evaluate(() => window.finishedLaunches), [1]);
@@ -243,6 +284,35 @@ try {
   assert.equal(await page.evaluate(() => window.requests.length), 2);
   await click("Cancel");
   await page.getByRole("button", { name: /Sessions 6/ }).click();
+  const monitor = page.getByRole("switch", { name: "Session alerts" });
+  await monitor.check();
+  await page.getByText(/Blue Moon \/ Account changed/).waitFor();
+  await shot("account-change");
+  await click("Recover Blue Moon");
+  assert.equal(
+    await page.getByLabel("Recover Blue Moon", { exact: true }).isChecked(),
+    true,
+  );
+  assert.equal(
+    await page.getByLabel("Recover Main", { exact: true }).isChecked(),
+    false,
+  );
+  assert.deepEqual(await page.evaluate(() => window.closedPlayers), []);
+  await click("Cancel");
+  await monitor.uncheck();
+  await page.evaluate(() => {
+    window.alertType = "disconnected";
+  });
+  await monitor.check();
+  await page.getByText(/Blue Moon \/ Disconnected/).waitFor();
+  await click("Recover Blue Moon");
+  assert.equal(
+    await page.getByLabel("Recover Blue Moon", { exact: true }).isChecked(),
+    true,
+  );
+  assert.deepEqual(await page.evaluate(() => window.closedPlayers), []);
+  await click("Cancel");
+  await monitor.uncheck();
   await click("Recover");
   for (const name of ["Blue Moon", "Main", "Skyline"])
     await page.getByLabel("Recover " + name, { exact: true }).check();
@@ -266,9 +336,9 @@ try {
     timeout: 9000,
   });
   assert.deepEqual(await page.evaluate(() => window.requests.slice(2)), [
-    { id: "0", game: "13000", play: true, autoOpenId: 2 },
+    { id: "0", game: "13000", play: true, background: true, autoOpenId: 2 },
     { id: "1", game: "13000", play: true },
-    { id: "2", game: "13000", play: true, autoOpenId: 3 },
+    { id: "2", game: "13000", play: true, background: true, autoOpenId: 3 },
   ]);
   await click("Cancel queue");
   await page.waitForFunction(() => window.finishedLaunches.includes(3));
@@ -277,6 +347,10 @@ try {
   await page.reload();
   await page.getByRole("button", { name: /Games 4/ }).click();
   assert.equal(await automatic.isChecked(), false);
+  await click("Performance");
+  assert.equal(await background.isChecked(), true);
+  assert.equal(await background.isDisabled(), true);
+  await page.getByRole("button", { name: /Games 4/ }).click();
   await click("Launch all");
   await click("Launch 6");
   await page.waitForFunction(() => window.requests.length === 1);

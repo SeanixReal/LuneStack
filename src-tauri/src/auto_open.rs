@@ -18,6 +18,9 @@ struct Request {
     until: Instant,
     ready: bool,
     sent: bool,
+    background: Option<usize>,
+    consumed: bool,
+    delivered: bool,
 }
 
 // The queue dispatches one profile at a time. A permission is for one
@@ -26,8 +29,32 @@ struct Request {
 pub struct Pending(Arc<Mutex<Option<Request>>>);
 
 #[tauri::command]
-pub fn end_auto_open(pending: tauri::State<Pending>, id: u32) {
-    pending.clear(Some(id));
+pub async fn end_auto_open(
+    app: tauri::AppHandle,
+    pending: tauri::State<'_, Pending>,
+    id: u32,
+    launched: Option<bool>,
+) -> crate::Result<()> {
+    let Some(req) = pending.finish(id) else {
+        return Ok(());
+    };
+    if req.background.is_some() {
+        if let Some(window) = app.get_webview_window(&req.profile) {
+            if let Ok(h) = window.hwnd() {
+                if req.can_close(
+                    launched == Some(true),
+                    h.0 as usize,
+                    window.url().ok().as_ref().map(|u| u.as_str()).unwrap_or(""),
+                ) && unsafe {
+                    windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow()
+                } != h.0
+                {
+                    let _ = window.close();
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 // Called from the dashboard's existing unpaused player poll. No credentials,
@@ -38,6 +65,12 @@ pub async fn try_profile_play(
     pending: tauri::State<'_, Pending>,
     id: u32,
 ) -> crate::Result<()> {
+    if let Some(profile) = pending.reveal(id, Instant::now()) {
+        if let Some(w) = app.get_webview_window(&profile) {
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+    }
     let Some((profile, place)) = pending.begin_click(id) else {
         return Ok(());
     };
@@ -143,7 +176,35 @@ fn game_page(expected: &str, actual: &str) -> bool {
             .is_some_and(|slug| !slug.contains(['/', '?', '#']))
 }
 
+impl Request {
+    fn can_close(&self, launched: bool, hwnd: usize, url: &str) -> bool {
+        launched && self.delivered && self.background == Some(hwnd) && game_page(&self.page, url)
+    }
+}
 impl Pending {
+    pub fn background(&self, id: u32, hwnd: usize) {
+        if let Ok(mut slot) = self.0.lock() {
+            if let Some(req) = slot.as_mut().filter(|r| r.id == id) {
+                req.background = Some(hwnd);
+            }
+        }
+    }
+    fn reveal(&self, id: u32, now: Instant) -> Option<String> {
+        let mut slot = self.0.lock().ok()?;
+        let r = slot.as_mut()?;
+        if r.id != id || r.delivered || now + Duration::from_secs(75) < r.until {
+            return None;
+        }
+        r.background.take()?;
+        Some(r.profile.clone())
+    }
+    fn finish(&self, id: u32) -> Option<Request> {
+        let mut slot = self.0.lock().ok()?;
+        if slot.as_ref()?.id != id {
+            return None;
+        }
+        slot.take()
+    }
     pub fn arm(&self, id: u32, profile: String, page: String) {
         if let Ok(mut pending) = self.0.lock() {
             *pending = Some(Request {
@@ -153,6 +214,9 @@ impl Pending {
                 until: Instant::now() + Duration::from_secs(90),
                 ready: false,
                 sent: false,
+                background: None,
+                consumed: false,
+                delivered: false,
             });
         }
     }
@@ -168,7 +232,7 @@ impl Pending {
     fn begin_click(&self, id: u32) -> Option<(String, String)> {
         let mut slot = self.0.lock().ok()?;
         let req = slot.as_mut()?;
-        if req.id != id || !req.ready || req.sent || Instant::now() >= req.until {
+        if req.consumed || req.id != id || !req.ready || req.sent || Instant::now() >= req.until {
             return None;
         }
         req.sent = true;
@@ -195,10 +259,11 @@ impl Pending {
         let Ok(mut pending) = self.0.lock() else {
             return false;
         };
-        let Some(req) = pending.as_ref() else {
+        let Some(req) = pending.as_mut() else {
             return false;
         };
-        if req.profile != profile
+        if req.consumed
+            || req.profile != profile
             || !game_page(&req.page, page)
             || now >= req.until
             || !matches!(origin, "https://www.roblox.com" | "https://www.roblox.com/")
@@ -206,7 +271,7 @@ impl Pending {
         {
             return false;
         }
-        *pending = None;
+        req.consumed = true;
         true
     }
 
@@ -227,13 +292,15 @@ impl Pending {
                     let (Some(sender), Some(args)) = (sender, args) else {
                         return Ok(());
                     };
-                    if !pending.0.lock().is_ok_and(|slot| {
-                        slot.as_ref().is_some_and(|request| {
-                            request.profile == profile && Instant::now() < request.until
-                        })
-                    }) {
+                    let Some(request_id) = pending.0.lock().ok().and_then(|p| {
+                        p.as_ref()
+                            .filter(|r| {
+                                !r.consumed && r.profile == profile && Instant::now() < r.until
+                            })
+                            .map(|r| r.id)
+                    }) else {
                         return Ok(());
-                    }
+                    };
                     let mut cancelled = false.into();
                     args.Cancel(&mut cancelled)?;
                     if cancelled.as_bool() {
@@ -260,6 +327,12 @@ impl Pending {
                         );
                         if result as isize <= 32 {
                             args.SetCancel(false)?;
+                        } else if let Ok(mut slot) = pending.0.lock() {
+                            if let Some(req) =
+                                slot.as_mut().filter(|r| r.id == request_id && r.consumed)
+                            {
+                                req.delivered = true;
+                            }
                         }
                     }
                     Ok(())
@@ -324,6 +397,29 @@ mod tests {
         assert!(!p.consume("a", PAGE, ORIGIN, LINK, Instant::now()));
     }
 
+    #[test]
+    fn cleanup_is_limited_to_the_original_background_game() {
+        let p = Pending::default();
+        p.arm(4, "a".into(), PAGE.into());
+        p.background(4, 22);
+        assert!(p.finish(3).is_none());
+        let mut r = p.finish(4).unwrap();
+        assert!(!r.can_close(true, 22, PAGE));
+        r.delivered = true;
+        assert!(!r.can_close(false, 22, PAGE));
+        assert!(!r.can_close(true, 23, PAGE));
+        assert!(!r.can_close(true, 22, "https://www.roblox.com/login"));
+        assert!(r.can_close(true, 22, PAGE));
+        p.arm(5, "b".into(), PAGE.into());
+        p.background(5, 44);
+        assert!(p.reveal(5, Instant::now()).is_none());
+        assert_eq!(
+            p.reveal(5, Instant::now() + Duration::from_secs(16))
+                .as_deref(),
+            Some("b")
+        );
+        assert!(p.finish(5).unwrap().background.is_none());
+    }
     #[test]
     fn only_player_launches() {
         assert!(player_link(LINK));

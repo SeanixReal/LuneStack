@@ -8,6 +8,9 @@ import {
   LifeBuoy,
   Users,
   Gamepad2,
+  Gauge,
+  MemoryStick,
+  Monitor,
   Square,
   Minus,
   X,
@@ -54,6 +57,7 @@ const pages = [
   { name: "Sessions", icon: AppWindow },
   { name: "Accounts", icon: Users },
   { name: "Games", icon: Gamepad2 },
+  { name: "Performance", icon: Gauge },
 ];
 const win = getCurrentWindow();
 const autoOpenKey = "automaticallyOpenRoblox";
@@ -197,13 +201,15 @@ function AutoAdvance() {
   );
 }
 function RecoveryProfiles({
+  initial,
   accounts,
   rows,
 }: {
+  initial?: string;
   accounts: Account[];
   rows: Session[];
 }) {
-  const [selected, select] = useState<string[]>([]);
+  const [selected, select] = useState<string[]>(initial ? [initial] : []);
   const linked = rows.filter(
     (r) => r.requestedBy && selected.includes(r.requestedBy),
   );
@@ -293,7 +299,86 @@ function App() {
     [scanError, scanFailed] = useState("");
   const [modal, ask] = useState<Prompt | null>(null),
     [remaining, setRemaining] = useState(0);
+  const [watch, setWatch] = useState(false);
+  const [alerts, setAlerts] = useState<Record<string, string>>({});
+  const blocked = useRef(new Set<string>());
+  useEffect(() => {
+    let stopped = false;
+    let timer: number;
+    if (!watch) {
+      setAlerts({});
+      blocked.current.clear();
+      return;
+    }
+    async function inspect() {
+      try {
+        const notices = await invoke<
+          (Snapshot["players"][number] & { reason: string })[]
+        >("session_alerts", { enabled: true });
+        if (stopped) return;
+        const current = Object.fromEntries(
+          notices.map((p) => [key(p), p.reason]),
+        );
+        blocked.current = new Set(Object.keys(current));
+        setAlerts(current);
+      } catch {
+        if (!stopped) {
+          notify("Session alerts unavailable.");
+          setWatch(false);
+        }
+      }
+      if (!stopped) timer = window.setTimeout(inspect, 10000);
+    }
+    void inspect();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      void invoke("session_alerts", { enabled: false }).catch(() => {});
+    };
+  }, [watch]);
+  const [antiAfk, setAntiAfk] = useState(false);
+  const [afkResult, setAfkResult] = useState("");
+  useEffect(() => {
+    if (!antiAfk || remaining) return;
+    let cancelled = false;
+    const timer = window.setInterval(
+      async () => {
+        const players = await invoke<Snapshot["players"]>(
+          "playing_windows",
+        ).catch(() => []);
+        let sent = 0;
+        for (const { pid, window: handle } of players) {
+          if (cancelled) return;
+          if (blocked.current.has(pid + "-" + handle)) continue;
+          if (
+            await invoke("control", {
+              pid,
+              window: handle,
+              action: "space",
+            }).then(
+              () => true,
+              () => false,
+            )
+          )
+            sent++;
+        }
+        if (!cancelled) setAfkResult("Last check: " + sent + " sent");
+      },
+      10 * 60 * 1000,
+    );
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [antiAfk, remaining]);
   const [paused, setPaused] = useState(false);
+  const [background, setBackground] = useState(() => {
+    try {
+      return localStorage.getItem("backgroundLaunch") === "on";
+    } catch {
+      return false;
+    }
+  });
   const [autoOpen, setAutoOpen] = useState(savedAutoOpen);
   const launchSequence = useRef(0);
   const [reviewing, review] = useState("");
@@ -591,7 +676,7 @@ function App() {
       },
     });
   }
-  function recover() {
+  function recover(initialProfile?: string) {
     if (remaining) return;
     const resolve = (form: FormData) => {
       const ids = new Set(form.getAll("account"));
@@ -601,7 +686,13 @@ function App() {
     };
     ask({
       title: "Recover sessions",
-      body: <RecoveryProfiles accounts={accounts} rows={rows} />,
+      body: (
+        <RecoveryProfiles
+          initial={initialProfile}
+          accounts={accounts}
+          rows={rows}
+        />
+      ),
       fields: [
         {
           name: "place",
@@ -755,6 +846,7 @@ function App() {
             game: id,
             play: true,
             ...(pendingOpen && { autoOpenId: pendingOpen }),
+            ...(automatic && background && { background: true }),
           });
           if (abort.signal.aborted) return;
           found = await waitForPlayer(
@@ -774,7 +866,11 @@ function App() {
             isPaused,
           );
         } finally {
-          if (pendingOpen) await invoke("end_auto_open", { id: pendingOpen });
+          if (pendingOpen)
+            await invoke("end_auto_open", {
+              id: pendingOpen,
+              launched: !!found && !abort.signal.aborted,
+            });
           pendingOpen = undefined;
         }
         if (found && !abort.signal.aborted) {
@@ -882,7 +978,9 @@ function App() {
             >
               <Icon />
               {name}
-              <small>{[rows.length, accounts.length, games.length][i]}</small>
+              {i < 3 && (
+                <small>{[rows.length, accounts.length, games.length][i]}</small>
+              )}
             </button>
           ))}
         </nav>
@@ -930,6 +1028,34 @@ function App() {
               </button>
             </div>
           )}
+          {rows
+            .filter((s) => alerts[key(s)])
+            .map((s) => {
+              const profile = accounts.find((a) => a.id === s.requestedBy);
+              return (
+                <div className="warning" role="alert" key={key(s)}>
+                  <AlertTriangle />
+                  <span>
+                    <strong>
+                      {profile?.label || s.alias || "PID " + s.pid} /{" "}
+                      {alerts[key(s)] === "changed"
+                        ? "Account changed"
+                        : alerts[key(s)] === "disconnected"
+                          ? "Disconnected"
+                          : "Verification requested"}
+                    </strong>
+                    <br />
+                    Check the username before rejoining. Avoid Reconnect.
+                  </span>
+                  <button
+                    disabled={!!remaining}
+                    onClick={() => (profile ? recover(profile.id) : rename(s))}
+                  >
+                    {profile ? "Recover " + profile.label : "Link profile"}
+                  </button>
+                </div>
+              );
+            })}
           {bg.length > 0 && !active && (
             <div className="warning">
               <AlertTriangle />
@@ -1000,8 +1126,10 @@ function App() {
                   : page === 1
                     ? accounts.length +
                       (accounts.length === 1 ? " profile" : " profiles")
-                    : games.length +
-                      (games.length === 1 ? " saved game" : " saved games")}
+                    : page === 3
+                      ? "Browser memory and frame rate"
+                      : games.length +
+                        (games.length === 1 ? " saved game" : " saved games")}
               </p>
             </div>
             {page === 0 ? (
@@ -1015,7 +1143,7 @@ function App() {
                   }
                   aria-label="Recover"
                   disabled={!accounts.length || !games.length || !!remaining}
-                  onClick={recover}
+                  onClick={() => recover()}
                 >
                   <LifeBuoy />
                   <span>Recover</span>
@@ -1049,7 +1177,7 @@ function App() {
                   <X /> Close all
                 </button>
               </div>
-            ) : (
+            ) : page === 3 ? null : (
               <button
                 disabled={!!loadError}
                 className="primary"
@@ -1060,6 +1188,77 @@ function App() {
               </button>
             )}
           </header>
+          {page === 3 && (
+            <div className="performance">
+              <section>
+                <h2>
+                  <MemoryStick />
+                  Browser memory
+                </h2>
+                <label className="auto-open">
+                  <input
+                    aria-label="Background launch"
+                    type="checkbox"
+                    role="switch"
+                    checked={background}
+                    disabled={!!remaining || !autoOpen}
+                    onChange={(e) => {
+                      const value = e.currentTarget.checked;
+                      try {
+                        localStorage.setItem(
+                          "backgroundLaunch",
+                          value ? "on" : "off",
+                        );
+                        setBackground(value);
+                      } catch {
+                        notify("Could not save launch preference.");
+                      }
+                    }}
+                  />
+                  Background launch
+                </label>
+                <p>
+                  Open new built-in profiles behind your apps and close them
+                  once Roblox opens. Saved sign-ins stay on this PC.
+                </p>
+                <p>
+                  {autoOpen
+                    ? "If Roblox needs your help, the browser comes forward after 15 seconds."
+                    : "Turn on Automatically open Roblox in Games to use this setting."}
+                </p>
+              </section>
+              <section>
+                <h2>
+                  <Monitor />
+                  Background FPS
+                </h2>
+                <p>
+                  On NVIDIA, limit background players while keeping the active
+                  game smooth.
+                </p>
+                <ol>
+                  <li>
+                    Open <b>Manage 3D settings</b>, then <b>Program Settings</b>
+                    .
+                  </li>
+                  <li>
+                    Select or add <b>RobloxPlayerBeta.exe</b>.
+                  </li>
+                  <li>
+                    Set <b>Background Application Max Frame Rate</b> to{" "}
+                    <b>20 FPS</b> and click <b>Apply</b>.
+                  </li>
+                </ol>
+                <button
+                  className="primary"
+                  onClick={() => invoke("open_nvidia_panel").catch(fail)}
+                >
+                  Open NVIDIA Control Panel <ExternalLink />
+                </button>
+                <p>Choose Off in the same menu to remove the cap.</p>
+              </section>
+            </div>
+          )}
           {page === 2 && (
             <label className="auto-open">
               <input
@@ -1080,6 +1279,48 @@ function App() {
               />
               Automatically open Roblox
               <small>Built-in profiles only</small>
+            </label>
+          )}
+          {page === 0 && (
+            <label className="auto-open">
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Session alerts"
+                checked={watch}
+                onChange={(e) => setWatch(e.currentTarget.checked)}
+              />
+              Session alerts{" "}
+              <small>
+                Watch for disconnects, verification and account changes
+              </small>
+            </label>
+          )}
+          {page === 0 && (
+            <label
+              className="auto-open"
+              title="Uses local Roblox logs. Simulated input may be ignored or break game rules."
+            >
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Anti-AFK"
+                checked={antiAfk}
+                onChange={(e) => {
+                  setAntiAfk(e.currentTarget.checked);
+                  setAfkResult("");
+                }}
+              />
+              Anti-AFK{" "}
+              <small>
+                Space every 10 min in background games
+                {antiAfk &&
+                  (remaining
+                    ? " / Paused during launch"
+                    : afkResult
+                      ? " / " + afkResult
+                      : "")}
+              </small>
             </label>
           )}
           {page === 0 &&

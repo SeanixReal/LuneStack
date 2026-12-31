@@ -121,6 +121,19 @@ pub fn control(pid: u32, window: usize, action: &str) -> Result<()> {
                     return Err("Windows blocked focus. Select the player in the taskbar.".into());
                 }
             }
+            "space" => {
+                // Never redirect input to the foreground or embedded verification UI.
+                let mut owner = 0;
+                GetWindowThreadProcessId(h, &mut owner);
+                if owner != pid || GetForegroundWindow() == h || !GetWindow(h, GW_CHILD).is_null() {
+                    return Err("Player is active or has an embedded window.".into());
+                }
+                if PostMessageW(h, WM_KEYDOWN, 0x20, 0x00390001) == 0
+                    || PostMessageW(h, WM_KEYUP, 0x20, 0xc0390001u32 as isize) == 0
+                {
+                    return Err("Could not post Space.".into());
+                }
+            }
             "close" => {
                 // Ask only the selected player to exit normally. Never terminate a process.
                 let mut owner = 0;

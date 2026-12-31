@@ -18,7 +18,13 @@ Extract the ZIP and run **LuneStack.exe**. Keep the DLL next to it.
 3. Save a game link, pick your accounts and click **Launch selected**.
 4. Complete any Roblox verification. LuneStack checks local player logs and opens the next account once the game connects. [Switch to manual checks](docs/wiki/Launching-games.md#checking-game-joins) if needed.
 
+Use [Performance](docs/wiki/Performance.md) to close new launch browsers automatically and set up a background frame cap through NVIDIA Control Panel.
+
 Built-in profiles can [open Roblox automatically](docs/wiki/Launching-games.md#automatically-open-roblox). You can turn this off in **Games**.
+
+Turn on [Session alerts](docs/wiki/Troubleshooting.md#session-alerts) to catch disconnects and account changes and recover the affected profile.
+
+**Sessions** also has an optional [Anti-AFK switch](docs/wiki/Troubleshooting.md#anti-afk). It starts off and only targets background games.
 
 Use **Sessions** to rename, focus, tile or close all your windows. If you get error 276, leave the disconnected game and use [Recover](docs/wiki/Troubleshooting.md) to relaunch with the right profile.
 

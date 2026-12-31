@@ -17,6 +17,10 @@ To check a nickname, choose a game, click **Launch** on that profile and use **C
 
 Between launches, LuneStack reads up to the last 1 MiB of recent Roblox player logs to check the game and compare user IDs across open players. These checks run locally. LuneStack saves no log contents or Roblox user IDs. Uncheck **Launch next after Roblox logs a game join** in the launch dialog to skip this for the batch.
 
+**Session alerts** is optional. It reads local player logs for the lifetime of each open player, up to 16 MiB per file per poll. It compares the first and latest connected user IDs in memory. Turning alerts off clears the monitor cache. The dashboard receives a window reference and alert type only.
+
+The separate **Anti-AFK** switch is off by default. When enabled, it checks up to 16 MiB at the end of recent player logs every ten minutes to identify active games. It works independently of the launch dialog setting.
+
 ## What stays on disk
 
 The app preserves the existing `%LOCALAPPDATA%\OfflineMulti` folder. Labels and games are plain text. **Edge** and **Profiles** contain sensitive browser data, including session cookies. Never share those folders. Other programs running as the same Windows user may have access. Separate profiles help keep sign-ins apart and do not isolate untrusted software.

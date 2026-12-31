@@ -1,5 +1,19 @@
 # Troubleshooting
 
+## Session alerts
+
+Turn on **Sessions → Session alerts** to check open players every ten seconds. This setting starts off each time you open LuneStack.
+
+- **Disconnected** appears when the player log reports a lost game connection. If Roblox reconnects successfully, the warning clears. Otherwise choose **Recover** for that profile. This opens the usual confirmation without pressing Roblox’s Reconnect button.
+- **Verification requested** means Roblox asked for a check after a previous game join. Check the username. A CAPTCHA alone does not prove an account change.
+- **Account changed** means the same player joined as a different user than it did on its first recorded game connection. The alert clears if it rejoins as the original user.
+
+![Recovery for an account change](../account-change.png)
+
+Choose **Recover** on the alert. If you see **Link profile**, use the pencil to associate the window with its original profile first. Check the signed-in username and game, then confirm which window to close. Only the selected profiles relaunch. If the wrong account is already playing elsewhere, leave that session alone.
+
+Alerts rely on readable local logs and a live Windows thread. A missing alert cannot guarantee the right user is signed in. New processes start their own history.
+
 ## Several windows show the same account after verification
 
 Roblox Home can show the same username in several windows even when the browser profiles are separate. Avoid **Reconnect** or launching from those Home windows. In **Sessions → Recover**, choose the affected profiles and game. Confirm only the affected windows. If a window is unlinked or linked incorrectly, close it yourself first. Leave healthy games running. The queue waits for each game join before starting the next account.
@@ -40,5 +54,13 @@ Use the pencil to change the browser to Microsoft Edge. Sign in again there. A m
 ## Blank dashboard or missing DLL
 
 Extract the full ZIP to a new folder and check the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Never download individual DLLs from third-party mirrors.
+
+## Anti-AFK
+
+In **Sessions**, turn on **Anti-AFK** to request one Space press every ten minutes in each eligible background game. Space can make your character jump or trigger another game action. Check the rules of the experience before using it. The switch resets on app restart. Launch queues suspend the timer.
+
+The counter reports Windows messages sent. Roblox can ignore them. The app skips the foreground window, players with child windows and sessions without a recent confirmed join in their log. A zero count means no messages were sent.
+
+This cannot handle verification, prevent automatic teleports or restore an account after a switch.
 
 [Wiki home](Home.md)
