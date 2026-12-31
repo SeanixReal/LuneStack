@@ -3,6 +3,7 @@ mod auto_open;
 mod desktop;
 mod joins;
 mod library;
+mod monitor;
 use desktop::{control, set_mode, snapshot, tile, Mode};
 use library::{forget, library, open_account, save_account, save_game, Store};
 use tauri::{Emitter, Manager};
@@ -20,6 +21,7 @@ fn main() {
         tauri::generate_handler![
             snapshot,
             joins::join_status,
+            monitor::session_alerts,
             joins::playing_windows,
             set_mode,
             tile,
@@ -49,6 +51,7 @@ fn main() {
                 .build(),
         )
         .manage(Mode::default())
+        .manage(std::sync::Arc::new(monitor::Watch::default()))
         .manage(auto_open::Pending::default())
         .manage(Store::new(root))
         .invoke_handler(move |invoke| {

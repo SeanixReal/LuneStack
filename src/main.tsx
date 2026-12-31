@@ -197,13 +197,15 @@ function AutoAdvance() {
   );
 }
 function RecoveryProfiles({
+  initial,
   accounts,
   rows,
 }: {
+  initial?: string;
   accounts: Account[];
   rows: Session[];
 }) {
-  const [selected, select] = useState<string[]>([]);
+  const [selected, select] = useState<string[]>(initial ? [initial] : []);
   const linked = rows.filter(
     (r) => r.requestedBy && selected.includes(r.requestedBy),
   );
@@ -293,6 +295,43 @@ function App() {
     [scanError, scanFailed] = useState("");
   const [modal, ask] = useState<Prompt | null>(null),
     [remaining, setRemaining] = useState(0);
+  const [watch, setWatch] = useState(false);
+  const [alerts, setAlerts] = useState<Record<string, string>>({});
+  const blocked = useRef(new Set<string>());
+  useEffect(() => {
+    let stopped = false;
+    let timer: number;
+    if (!watch) {
+      setAlerts({});
+      blocked.current.clear();
+      return;
+    }
+    async function inspect() {
+      try {
+        const notices = await invoke<
+          (Snapshot["players"][number] & { reason: string })[]
+        >("session_alerts", { enabled: true });
+        if (stopped) return;
+        const current = Object.fromEntries(
+          notices.map((p) => [key(p), p.reason]),
+        );
+        blocked.current = new Set(Object.keys(current));
+        setAlerts(current);
+      } catch {
+        if (!stopped) {
+          notify("Session alerts unavailable.");
+          setWatch(false);
+        }
+      }
+      if (!stopped) timer = window.setTimeout(inspect, 10000);
+    }
+    void inspect();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      void invoke("session_alerts", { enabled: false }).catch(() => {});
+    };
+  }, [watch]);
   const [antiAfk, setAntiAfk] = useState(false);
   const [afkResult, setAfkResult] = useState("");
   useEffect(() => {
@@ -306,6 +345,7 @@ function App() {
         let sent = 0;
         for (const { pid, window: handle } of players) {
           if (cancelled) return;
+          if (blocked.current.has(pid + "-" + handle)) continue;
           if (
             await invoke("control", {
               pid,
@@ -625,7 +665,7 @@ function App() {
       },
     });
   }
-  function recover() {
+  function recover(initialProfile?: string) {
     if (remaining) return;
     const resolve = (form: FormData) => {
       const ids = new Set(form.getAll("account"));
@@ -635,7 +675,13 @@ function App() {
     };
     ask({
       title: "Recover sessions",
-      body: <RecoveryProfiles accounts={accounts} rows={rows} />,
+      body: (
+        <RecoveryProfiles
+          initial={initialProfile}
+          accounts={accounts}
+          rows={rows}
+        />
+      ),
       fields: [
         {
           name: "place",
@@ -964,6 +1010,32 @@ function App() {
               </button>
             </div>
           )}
+          {rows
+            .filter((s) => alerts[key(s)])
+            .map((s) => {
+              const profile = accounts.find((a) => a.id === s.requestedBy);
+              return (
+                <div className="warning" role="alert" key={key(s)}>
+                  <AlertTriangle />
+                  <span>
+                    <strong>
+                      {profile?.label || s.alias || "PID " + s.pid} /{" "}
+                      {alerts[key(s)] === "changed"
+                        ? "Account changed"
+                        : "Verification requested"}
+                    </strong>
+                    <br />
+                    Check the username before rejoining. Avoid Reconnect.
+                  </span>
+                  <button
+                    disabled={!!remaining}
+                    onClick={() => (profile ? recover(profile.id) : rename(s))}
+                  >
+                    {profile ? "Recover " + profile.label : "Link profile"}
+                  </button>
+                </div>
+              );
+            })}
           {bg.length > 0 && !active && (
             <div className="warning">
               <AlertTriangle />
@@ -1049,7 +1121,7 @@ function App() {
                   }
                   aria-label="Recover"
                   disabled={!accounts.length || !games.length || !!remaining}
-                  onClick={recover}
+                  onClick={() => recover()}
                 >
                   <LifeBuoy />
                   <span>Recover</span>
@@ -1114,6 +1186,21 @@ function App() {
               />
               Automatically open Roblox
               <small>Built-in profiles only</small>
+            </label>
+          )}
+          {page === 0 && (
+            <label className="auto-open">
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Session alerts"
+                checked={watch}
+                onChange={(e) => setWatch(e.currentTarget.checked)}
+              />
+              Session alerts{" "}
+              <small>
+                Check local logs for verification and account changes
+              </small>
             </label>
           )}
           {page === 0 && (

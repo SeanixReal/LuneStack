@@ -72,6 +72,8 @@ try {
           window.joinChecks = (window.joinChecks || 0) + 1;
           return window.joinState || "waiting";
         }
+        if (name === "session_alerts")
+          return args.enabled ? [{ ...players[4], reason: "changed" }] : [];
         if (name === "playing_windows") return [players[0]];
         if (name === "control" && args.action === "space") {
           window.keys.push(args);
@@ -266,6 +268,22 @@ try {
   assert.equal(await page.evaluate(() => window.requests.length), 2);
   await click("Cancel");
   await page.getByRole("button", { name: /Sessions 6/ }).click();
+  const monitor = page.getByRole("switch", { name: "Session alerts" });
+  await monitor.check();
+  await page.getByText(/Blue Moon \/ Account changed/).waitFor();
+  await shot("account-change");
+  await click("Recover Blue Moon");
+  assert.equal(
+    await page.getByLabel("Recover Blue Moon", { exact: true }).isChecked(),
+    true,
+  );
+  assert.equal(
+    await page.getByLabel("Recover Main", { exact: true }).isChecked(),
+    false,
+  );
+  assert.deepEqual(await page.evaluate(() => window.closedPlayers), []);
+  await click("Cancel");
+  await monitor.uncheck();
   await click("Recover");
   for (const name of ["Blue Moon", "Main", "Skyline"])
     await page.getByLabel("Recover " + name, { exact: true }).check();

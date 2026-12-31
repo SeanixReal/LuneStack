@@ -16,63 +16,105 @@ struct Join {
 }
 
 fn parse(bytes: &[u8]) -> Option<Join> {
-    let mut pending = None;
-    let mut ready = false;
-    for raw in bytes.split_inclusive(|&b| b == b'\n') {
-        if !raw.ends_with(b"\n") {
-            return None;
-        }
-        let Ok(line) = std::str::from_utf8(raw) else {
-            continue;
-        };
-        let Some((header, msg)) = line.split_once(" [FLog::") else {
-            continue;
-        };
-        let mut fields = header.split(',');
-        if !fields.next()?.ends_with('Z') {
-            continue;
-        }
-        let thread = fields.nth(1)?;
-        if let Some(report) = msg.strip_prefix("GameJoinLoadTime] Report game_join_loadtime: ") {
-            let number = |key: &str| {
-                report
-                    .split(',')
-                    .find_map(|v| v.trim().strip_prefix(key))?
-                    .trim()
-                    .parse::<u64>()
-                    .ok()
-                    .filter(|v| *v != 0)
-            };
-            pending = Some(Join {
-                thread: u32::from_str_radix(thread, 16).ok()?,
-                place: number("placeid:")?,
-                user: number("userid:")?,
-            });
-            ready = false;
-        } else if msg.starts_with("Network] Join snapshot timer: ") {
-            ready = pending.is_some()
-                && msg
-                    .split_once(": ")?
-                    .1
-                    .trim()
-                    .parse::<f64>()
-                    .is_ok_and(|n| n.is_finite() && n >= 0.);
-        } else if msg.starts_with("SingleSurfaceApp] returnToLuaApp")
-            || msg.starts_with("SingleSurfaceApp] leaveUGCGame")
-            || msg.starts_with("SingleSurfaceApp] launchUGCGame")
-            || msg.starts_with("Output] ! Joining game ")
-            || msg.to_ascii_lowercase().contains("disconnect")
-            || msg.to_ascii_lowercase().contains("challenge")
-                && (msg.contains("403") || msg.contains("required"))
-        {
-            pending = None;
-            ready = false;
+    let mut history = History::default();
+    history.consume(bytes)?;
+    history.pending.filter(|_| history.ready)
+}
+#[derive(Default)]
+pub(crate) struct History {
+    pending: Option<Join>,
+    ready: bool,
+    first: Option<u64>,
+    last: Option<Join>,
+    challenge: bool,
+}
+impl History {
+    pub(crate) fn alert(&self) -> Option<(u32, &'static str)> {
+        let last = self.last?;
+        if self.first? != last.user {
+            Some((last.thread, "changed"))
+        } else if self.challenge {
+            Some((last.thread, "verification"))
+        } else {
+            None
         }
     }
-    pending.filter(|_| ready)
+    pub(crate) fn consume(&mut self, bytes: &[u8]) -> Option<()> {
+        let mut pending = self.pending;
+        let mut ready = self.ready;
+        for raw in bytes.split_inclusive(|&b| b == b'\n') {
+            if !raw.ends_with(b"\n") {
+                return None;
+            }
+            let Ok(line) = std::str::from_utf8(raw) else {
+                continue;
+            };
+            let Some((header, msg)) = line.split_once(" [FLog::").or_else(|| {
+                line.split_once(" [DFLog::").filter(|(_, msg)| {
+                    msg.contains("403") && msg.to_ascii_lowercase().contains("challenge")
+                })
+            }) else {
+                continue;
+            };
+            let mut fields = header.split(',');
+            if !fields.next()?.ends_with('Z') {
+                continue;
+            }
+            let thread = fields.nth(1)?;
+            if let Some(report) = msg.strip_prefix("GameJoinLoadTime] Report game_join_loadtime: ")
+            {
+                let number = |key: &str| {
+                    report
+                        .split(',')
+                        .find_map(|v| v.trim().strip_prefix(key))?
+                        .trim()
+                        .parse::<u64>()
+                        .ok()
+                        .filter(|v| *v != 0)
+                };
+                pending = Some(Join {
+                    thread: u32::from_str_radix(thread, 16).ok()?,
+                    place: number("placeid:")?,
+                    user: number("userid:")?,
+                });
+                ready = false;
+            } else if msg.starts_with("Network] Join snapshot timer: ") {
+                ready = pending.is_some()
+                    && msg
+                        .split_once(": ")?
+                        .1
+                        .trim()
+                        .parse::<f64>()
+                        .is_ok_and(|n| n.is_finite() && n >= 0.);
+                if let Some(join) = pending.filter(|_| ready) {
+                    self.first.get_or_insert(join.user);
+                    self.last = Some(join);
+                    self.challenge = false;
+                }
+            } else if msg.starts_with("SingleSurfaceApp] returnToLuaApp")
+                || msg.starts_with("SingleSurfaceApp] leaveUGCGame")
+                || msg.starts_with("SingleSurfaceApp] launchUGCGame")
+                || msg.starts_with("Output] ! Joining game ")
+                || msg.to_ascii_lowercase().contains("disconnect")
+                || msg.to_ascii_lowercase().contains("challenge")
+                    && (msg.contains("403") || msg.contains("required"))
+            {
+                if msg.to_ascii_lowercase().contains("challenge")
+                    && (msg.contains("403") || msg.contains("required"))
+                {
+                    self.challenge = true;
+                }
+                pending = None;
+                ready = false;
+            }
+        }
+        self.pending = pending;
+        self.ready = ready;
+        Some(())
+    }
 }
 
-fn started(pid: u32) -> Option<u64> {
+pub(crate) fn started(pid: u32) -> Option<u64> {
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() {
@@ -84,7 +126,7 @@ fn started(pid: u32) -> Option<u64> {
         (ok != 0).then_some((start.dwHighDateTime as u64) << 32 | start.dwLowDateTime as u64)
     }
 }
-fn owner(thread: u32) -> Option<u32> {
+pub(crate) fn owner(thread: u32) -> Option<u32> {
     unsafe {
         let h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, 0, thread);
         if h.is_null() {
@@ -217,6 +259,21 @@ mod tests {
         for player in candidates {
             println!("Joined player PID {}", player.pid);
         }
+    }
+    #[test]
+    fn account_switch_requires_a_completed_second_join() {
+        let mut h = History::default();
+        h.consume(format!("{JOIN}{READY}").as_bytes()).unwrap();
+        assert_eq!(h.alert(), None);
+        h.consume(b"2026-01-01T00:00:03Z,3,1,6 [DFLog::Http] 403 challenge required\n")
+            .unwrap();
+        assert_eq!(h.alert(), Some((0x1abc, "verification")));
+        h.consume(JOIN.replace("456", "555").as_bytes()).unwrap();
+        assert_eq!(h.alert(), Some((0x1abc, "verification")));
+        h.consume(READY.as_bytes()).unwrap();
+        assert_eq!(h.alert(), Some((0x1abc, "changed")));
+        h.consume(format!("{JOIN}{READY}").as_bytes()).unwrap();
+        assert_eq!(h.alert(), None);
     }
     #[test]
     fn require_distinct_players_and_the_requested_place() {
