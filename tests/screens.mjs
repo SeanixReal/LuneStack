@@ -55,6 +55,7 @@ try {
     window.requests = [];
     window.closedPlayers = [];
     window.finishedLaunches = [];
+    window.playClicks = [];
     let seq = 0;
     window.__TAURI_INTERNALS__ = {
       metadata: {
@@ -77,9 +78,10 @@ try {
           window.finishedLaunches.push(args.id);
           return;
         }
-        if (name === "open_account") {
-          window.requests.push(args);
-          if (args.play)
+        if (name === "open_account" || name === "try_profile_play") {
+          if (name === "open_account") window.requests.push(args);
+          else window.playClicks.push(args.id);
+          if (name === "try_profile_play" || (args.play && !args.autoOpenId))
             players.push({
               pid: 30000 + ++seq,
               window: 9000 + seq,
@@ -218,6 +220,7 @@ try {
     { id: "1", game: "13000", play: true },
   ]);
   assert.deepEqual(await page.evaluate(() => window.finishedLaunches), [1]);
+  assert.deepEqual(await page.evaluate(() => window.playClicks), [1]);
   await button("Cancel queue").waitFor({ state: "hidden", timeout: 12000 });
   assert.equal(await page.getByText(/Requested via Main/).count(), 0);
   await click("Launch selected");

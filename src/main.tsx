@@ -735,7 +735,7 @@ function App() {
         status(
           "Waiting for " +
             a.label +
-            (automatic ? "" : " · Check for an Open Roblox prompt."),
+            (automatic ? "" : " · Press Play on the game page."),
         );
         pendingOpen = automatic ? ++launchSequence.current : undefined;
         let found;
@@ -749,7 +749,17 @@ function App() {
           if (abort.signal.aborted) return;
           found = await waitForPlayer(
             snapshot.players,
-            async () => (await invoke<Snapshot>("snapshot")).players,
+            async () => {
+              const players = (await invoke<Snapshot>("snapshot")).players;
+              if (
+                pendingOpen &&
+                !abort.signal.aborted &&
+                !isPaused() &&
+                sameWindows(snapshot.players, players)
+              )
+                await invoke("try_profile_play", { id: pendingOpen });
+              return players;
+            },
             abort.signal,
             isPaused,
           );

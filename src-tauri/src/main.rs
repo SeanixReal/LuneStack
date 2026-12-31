@@ -26,6 +26,7 @@ fn main() {
             save_game,
             forget,
             auto_open::end_auto_open,
+            auto_open::try_profile_play,
             open_account
         ]
     }
