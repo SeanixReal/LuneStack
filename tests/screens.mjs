@@ -72,6 +72,26 @@ try {
           window.joinChecks = (window.joinChecks || 0) + 1;
           return window.joinState || "waiting";
         }
+        if (name === "live_events") {
+          if (!args.enabled) {
+            window.logsClosed = true;
+            return [];
+          }
+          window.logPolls = (window.logPolls || 0) + 1;
+          return [
+            "changed",
+            "rejoined",
+            "verification",
+            "disconnected",
+            "joined",
+            "joined",
+          ].map((kind, i) => ({
+            ...players[i % 4],
+            kind,
+            time: new Date(Date.UTC(2026, 0, 1, 14, 23 - i, 16)).toISOString(),
+            raw: "private test string",
+          }));
+        }
         if (name === "session_alerts")
           return args.enabled
             ? [{ ...players[4], reason: window.alertType || "changed" }]
@@ -151,6 +171,18 @@ try {
     await click("Save");
   }
   await shot("dashboard");
+  await click("Logs");
+  await page.getByText("Account changed", { exact: true }).waitFor();
+  assert.equal(await page.getByText("private test string").count(), 0);
+  await shot("logs");
+  await page.getByLabel("Filter log by session").selectOption("14160-6001");
+  assert.equal(await page.locator(".logbook tbody tr").count(), 2);
+  await click("Pause log");
+  await button("Resume log").waitFor();
+  await click("Resume log");
+  await page.waitForFunction(() => window.logPolls >= 2);
+  await page.getByRole("button", { name: /Sessions 4/ }).click();
+  await page.waitForFunction(() => window.logsClosed);
   const idle = page.getByRole("switch", { name: "Anti-AFK" });
   assert.equal(await idle.isChecked(), false);
   assert.deepEqual(await page.evaluate(() => window.keys), []);

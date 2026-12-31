@@ -881,3 +881,74 @@ dialog .close-selected {
   color: var(--ink);
   font-weight: 600;
 }
+
+.logbook {
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.log-tools,
+.log-tools span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.log-tools {
+  flex-wrap: wrap;
+  padding: 16px;
+}
+.log-tools span {
+  margin-right: auto;
+  font-weight: 600;
+}
+.log-tools select {
+  max-width: 46%;
+  padding: 8px;
+  background: var(--panel);
+}
+.logbook table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+.logbook td,
+.logbook th {
+  border-top: 1px solid var(--line);
+  padding: 15px 18px;
+  overflow-wrap: anywhere;
+}
+.logbook th {
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 500;
+}
+.logbook time {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.logbook small {
+  margin-left: 6px;
+}
+.logbook p {
+  padding: 16px 18px;
+  color: var(--text);
+  font-size: 12px;
+}
+.logbook .event {
+  display: inline-block;
+  border-radius: 7px;
+  background: #42dfab15;
+  color: #7feac5;
+  padding: 5px 9px;
+}
+.logbook .changed,
+.logbook .disconnected {
+  background: #ff758318;
+  color: #ff9ea8;
+}
+.logbook .verification {
+  background: #ffbd5517;
+  color: #ffcd85;
+}
