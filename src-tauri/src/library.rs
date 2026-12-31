@@ -328,6 +328,7 @@ pub async fn open_account(
     game: Option<String>,
     play: Option<bool>,
     auto_open_id: Option<u32>,
+    background: Option<bool>,
 ) -> Result<()> {
     let (folder, url, profile) =
         store.launch_args(&id, game, play.unwrap_or(false), entry.as_deref())?;
@@ -338,6 +339,7 @@ pub async fn open_account(
         let url = tauri::Url::parse(&url).map_err(|_| "Invalid Roblox URL.")?;
         let label = format!("profile-{id}");
         let title = format!("{name} · www.roblox.com");
+        let mut quiet = None;
         let window = if let Some(window) = app.get_webview_window(&label) {
             window
                 .set_title(&title)
@@ -351,6 +353,7 @@ pub async fn open_account(
             // Register the WebView2 handler before the first game page can launch.
             let blank = tauri::Url::parse("about:blank").unwrap();
             let launches = pending.inner().clone();
+            let behind = background == Some(true) && play == Some(true) && auto_open_id.is_some();
             let window =
                 tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(blank))
                     .on_page_load(move |window, event| {
@@ -358,6 +361,8 @@ pub async fn open_account(
                             launches.loaded(window.label(), event.url().as_str());
                         }
                     })
+                    .visible(!behind)
+                    .focused(!behind)
                     .title(title)
                     .inner_size(1020., 740.)
                     .data_directory(folder)
@@ -367,10 +372,35 @@ pub async fn open_account(
                     .build()
                     .map_err(|_| "Cannot open the built-in window. Try Edge in Edit account.")?;
             pending.install(&window);
+            if behind {
+                use windows_sys::Win32::UI::WindowsAndMessaging::*;
+                if let Ok(h) = window.hwnd() {
+                    if unsafe {
+                        SetWindowPos(
+                            h.0,
+                            HWND_BOTTOM,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_SHOWWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                        )
+                    } != 0
+                    {
+                        quiet = Some(h.0 as usize);
+                    }
+                }
+                if quiet.is_none() {
+                    let _ = window.show();
+                }
+            }
             window
         };
         if let (Some(true), Some(request)) = (play, auto_open_id) {
             pending.arm(request, label, url.to_string());
+            if let Some(hwnd) = quiet {
+                pending.background(request, hwnd)
+            }
         }
         window.navigate(url).map_err(|_| {
             pending.clear(auto_open_id);
