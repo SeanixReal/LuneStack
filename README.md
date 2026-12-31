@@ -20,6 +20,8 @@ Extract the ZIP and run **LuneStack.exe**. Keep the DLL next to it.
 
 Built-in profiles can [open Roblox automatically](docs/wiki/Launching-games.md#automatically-open-roblox). You can turn this off in **Games**.
 
+Turn on [Session alerts](docs/wiki/Troubleshooting.md#session-alerts) to catch account changes after a reconnect and recover the affected profile.
+
 **Sessions** also has an optional [Anti-AFK switch](docs/wiki/Troubleshooting.md#anti-afk). It starts off and only targets background games.
 
 Use **Sessions** to rename, focus, tile or close all your windows. If you get error 276, leave the disconnected game and use [Recover](docs/wiki/Troubleshooting.md) to relaunch with the right profile.

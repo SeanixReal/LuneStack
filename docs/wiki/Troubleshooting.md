@@ -1,5 +1,18 @@
 # Troubleshooting
 
+## Session alerts
+
+Turn on **Sessions → Session alerts** to check open players every ten seconds. This setting starts off each time you open LuneStack.
+
+- **Verification requested** means Roblox asked for a check after a previous game join. Check the username. A CAPTCHA alone does not prove an account change.
+- **Account changed** means the same player joined as a different user than it did on its first recorded game connection. The alert clears if it rejoins as the original user.
+
+![Recovery for an account change](../account-change.png)
+
+Choose **Recover** on the alert. If you see **Link profile**, use the pencil to associate the window with its original profile first. Check the signed-in username and game, then confirm which window to close. Only the selected profiles relaunch. If the wrong account is already playing elsewhere, leave that session alone.
+
+Alerts rely on readable local logs and a live Windows thread. A missing alert cannot guarantee the right user is signed in. New processes start their own history.
+
 ## Several windows show the same account after verification
 
 Roblox Home can show the same username in several windows even when the browser profiles are separate. Avoid **Reconnect** or launching from those Home windows. In **Sessions → Recover**, choose the affected profiles and game. Confirm only the affected windows. If a window is unlinked or linked incorrectly, close it yourself first. Leave healthy games running. The queue waits for each game join before starting the next account.
