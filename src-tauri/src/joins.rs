@@ -27,6 +27,7 @@ pub(crate) struct History {
     first: Option<u64>,
     last: Option<Join>,
     challenge: bool,
+    disconnected: bool,
 }
 impl History {
     pub(crate) fn alert(&self) -> Option<(u32, &'static str)> {
@@ -35,6 +36,8 @@ impl History {
             Some((last.thread, "changed"))
         } else if self.challenge {
             Some((last.thread, "verification"))
+        } else if self.disconnected {
+            Some((last.thread, "disconnected"))
         } else {
             None
         }
@@ -90,7 +93,14 @@ impl History {
                     self.first.get_or_insert(join.user);
                     self.last = Some(join);
                     self.challenge = false;
+                    self.disconnected = false;
                 }
+            } else if msg.starts_with("Network] Client has been disconnected with reason:")
+                || msg.starts_with("Network] Lost connection with reason :")
+            {
+                self.disconnected = true;
+                pending = None;
+                ready = false;
             } else if msg.starts_with("SingleSurfaceApp] returnToLuaApp")
                 || msg.starts_with("SingleSurfaceApp] leaveUGCGame")
                 || msg.starts_with("SingleSurfaceApp] launchUGCGame")
@@ -259,6 +269,20 @@ mod tests {
         for player in candidates {
             println!("Joined player PID {}", player.pid);
         }
+    }
+    #[test]
+    fn disconnect_alert_clears_on_successful_rejoin() {
+        let mut h = History::default();
+        let connect = format!("{JOIN}{READY}");
+        h.consume(connect.as_bytes()).unwrap();
+        h.consume(b"2026-01-01T00:00:03Z,3,1,6 [DFLog::SignalRCoreError] disconnected\n")
+            .unwrap();
+        assert_eq!(h.alert(), None);
+        h.consume(b"2026-01-01T00:00:04Z,4,1,6 [FLog::Network] Client has been disconnected with reason: Lost connection\n").unwrap();
+        assert_eq!(h.alert(), Some((0x1abc, "disconnected")));
+        assert!(!h.ready);
+        h.consume(connect.as_bytes()).unwrap();
+        assert_eq!(h.alert(), None);
     }
     #[test]
     fn account_switch_requires_a_completed_second_join() {

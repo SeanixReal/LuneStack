@@ -1040,7 +1040,9 @@ function App() {
                       {profile?.label || s.alias || "PID " + s.pid} /{" "}
                       {alerts[key(s)] === "changed"
                         ? "Account changed"
-                        : "Verification requested"}
+                        : alerts[key(s)] === "disconnected"
+                          ? "Disconnected"
+                          : "Verification requested"}
                     </strong>
                     <br />
                     Check the username before rejoining. Avoid Reconnect.
@@ -1290,7 +1292,7 @@ function App() {
               />
               Session alerts{" "}
               <small>
-                Check local logs for verification and account changes
+                Watch for disconnects, verification and account changes
               </small>
             </label>
           )}

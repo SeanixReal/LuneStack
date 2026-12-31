@@ -73,7 +73,9 @@ try {
           return window.joinState || "waiting";
         }
         if (name === "session_alerts")
-          return args.enabled ? [{ ...players[4], reason: "changed" }] : [];
+          return args.enabled
+            ? [{ ...players[4], reason: window.alertType || "changed" }]
+            : [];
         if (name === "playing_windows") return [players[0]];
         if (name === "control" && args.action === "space") {
           window.keys.push(args);
@@ -294,6 +296,19 @@ try {
   assert.equal(
     await page.getByLabel("Recover Main", { exact: true }).isChecked(),
     false,
+  );
+  assert.deepEqual(await page.evaluate(() => window.closedPlayers), []);
+  await click("Cancel");
+  await monitor.uncheck();
+  await page.evaluate(() => {
+    window.alertType = "disconnected";
+  });
+  await monitor.check();
+  await page.getByText(/Blue Moon \/ Disconnected/).waitFor();
+  await click("Recover Blue Moon");
+  assert.equal(
+    await page.getByLabel("Recover Blue Moon", { exact: true }).isChecked(),
+    true,
   );
   assert.deepEqual(await page.evaluate(() => window.closedPlayers), []);
   await click("Cancel");
