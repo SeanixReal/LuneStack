@@ -89,7 +89,12 @@ try {
           window.closedPlayers.push(players.splice(i, 1)[0].pid);
           return;
         }
+        if (name === "open_nvidia_panel") {
+          window.panelOpened = true;
+          return;
+        }
         if (name === "end_auto_open") {
+          if (args.launched) window.lastHandoff = args.id;
           window.finishedLaunches.push(args.id);
           return;
         }
@@ -232,6 +237,14 @@ try {
     name: "Automatically open Roblox",
   });
   assert.equal(await automatic.isChecked(), true);
+  await click("Performance");
+  const background = page.getByRole("switch", { name: "Background launch" });
+  assert.equal(await background.isChecked(), false);
+  await background.check();
+  await shot("performance");
+  await click("Open NVIDIA Control Panel");
+  await page.waitForFunction(() => window.panelOpened === true);
+  await page.getByRole("button", { name: /Games 4/ }).click();
   await click("Choose accounts");
   await page.getByLabel("Destination").waitFor();
   await click("Launch selected");
@@ -248,6 +261,7 @@ try {
   await page.waitForTimeout(2000);
   assert.equal(await page.evaluate(() => window.requests.length), 1);
   await shot("joining");
+  assert.equal(await page.evaluate(() => window.lastHandoff), 1);
   await page.evaluate(() => {
     window.joinState = "joined";
   });
@@ -255,7 +269,7 @@ try {
     timeout: 16000,
   });
   assert.deepEqual(await page.evaluate(() => window.requests), [
-    { id: "0", game: "13000", play: true, autoOpenId: 1 },
+    { id: "0", game: "13000", play: true, background: true, autoOpenId: 1 },
     { id: "1", game: "13000", play: true },
   ]);
   assert.deepEqual(await page.evaluate(() => window.finishedLaunches), [1]);
@@ -307,9 +321,9 @@ try {
     timeout: 9000,
   });
   assert.deepEqual(await page.evaluate(() => window.requests.slice(2)), [
-    { id: "0", game: "13000", play: true, autoOpenId: 2 },
+    { id: "0", game: "13000", play: true, background: true, autoOpenId: 2 },
     { id: "1", game: "13000", play: true },
-    { id: "2", game: "13000", play: true, autoOpenId: 3 },
+    { id: "2", game: "13000", play: true, background: true, autoOpenId: 3 },
   ]);
   await click("Cancel queue");
   await page.waitForFunction(() => window.finishedLaunches.includes(3));
@@ -318,6 +332,10 @@ try {
   await page.reload();
   await page.getByRole("button", { name: /Games 4/ }).click();
   assert.equal(await automatic.isChecked(), false);
+  await click("Performance");
+  assert.equal(await background.isChecked(), true);
+  assert.equal(await background.isDisabled(), true);
+  await page.getByRole("button", { name: /Games 4/ }).click();
   await click("Launch all");
   await click("Launch 6");
   await page.waitForFunction(() => window.requests.length === 1);

@@ -8,6 +8,9 @@ import {
   LifeBuoy,
   Users,
   Gamepad2,
+  Gauge,
+  MemoryStick,
+  Monitor,
   Square,
   Minus,
   X,
@@ -54,6 +57,7 @@ const pages = [
   { name: "Sessions", icon: AppWindow },
   { name: "Accounts", icon: Users },
   { name: "Games", icon: Gamepad2 },
+  { name: "Performance", icon: Gauge },
 ];
 const win = getCurrentWindow();
 const autoOpenKey = "automaticallyOpenRoblox";
@@ -368,6 +372,13 @@ function App() {
     };
   }, [antiAfk, remaining]);
   const [paused, setPaused] = useState(false);
+  const [background, setBackground] = useState(() => {
+    try {
+      return localStorage.getItem("backgroundLaunch") === "on";
+    } catch {
+      return false;
+    }
+  });
   const [autoOpen, setAutoOpen] = useState(savedAutoOpen);
   const launchSequence = useRef(0);
   const [reviewing, review] = useState("");
@@ -835,6 +846,7 @@ function App() {
             game: id,
             play: true,
             ...(pendingOpen && { autoOpenId: pendingOpen }),
+            ...(automatic && background && { background: true }),
           });
           if (abort.signal.aborted) return;
           found = await waitForPlayer(
@@ -854,7 +866,11 @@ function App() {
             isPaused,
           );
         } finally {
-          if (pendingOpen) await invoke("end_auto_open", { id: pendingOpen });
+          if (pendingOpen)
+            await invoke("end_auto_open", {
+              id: pendingOpen,
+              launched: !!found && !abort.signal.aborted,
+            });
           pendingOpen = undefined;
         }
         if (found && !abort.signal.aborted) {
@@ -962,7 +978,9 @@ function App() {
             >
               <Icon />
               {name}
-              <small>{[rows.length, accounts.length, games.length][i]}</small>
+              {i < 3 && (
+                <small>{[rows.length, accounts.length, games.length][i]}</small>
+              )}
             </button>
           ))}
         </nav>
@@ -1106,8 +1124,10 @@ function App() {
                   : page === 1
                     ? accounts.length +
                       (accounts.length === 1 ? " profile" : " profiles")
-                    : games.length +
-                      (games.length === 1 ? " saved game" : " saved games")}
+                    : page === 3
+                      ? "Browser memory and frame rate"
+                      : games.length +
+                        (games.length === 1 ? " saved game" : " saved games")}
               </p>
             </div>
             {page === 0 ? (
@@ -1155,7 +1175,7 @@ function App() {
                   <X /> Close all
                 </button>
               </div>
-            ) : (
+            ) : page === 3 ? null : (
               <button
                 disabled={!!loadError}
                 className="primary"
@@ -1166,6 +1186,77 @@ function App() {
               </button>
             )}
           </header>
+          {page === 3 && (
+            <div className="performance">
+              <section>
+                <h2>
+                  <MemoryStick />
+                  Browser memory
+                </h2>
+                <label className="auto-open">
+                  <input
+                    aria-label="Background launch"
+                    type="checkbox"
+                    role="switch"
+                    checked={background}
+                    disabled={!!remaining || !autoOpen}
+                    onChange={(e) => {
+                      const value = e.currentTarget.checked;
+                      try {
+                        localStorage.setItem(
+                          "backgroundLaunch",
+                          value ? "on" : "off",
+                        );
+                        setBackground(value);
+                      } catch {
+                        notify("Could not save launch preference.");
+                      }
+                    }}
+                  />
+                  Background launch
+                </label>
+                <p>
+                  Open new built-in profiles behind your apps and close them
+                  once Roblox opens. Saved sign-ins stay on this PC.
+                </p>
+                <p>
+                  {autoOpen
+                    ? "If Roblox needs your help, the browser comes forward after 15 seconds."
+                    : "Turn on Automatically open Roblox in Games to use this setting."}
+                </p>
+              </section>
+              <section>
+                <h2>
+                  <Monitor />
+                  Background FPS
+                </h2>
+                <p>
+                  On NVIDIA, limit background players while keeping the active
+                  game smooth.
+                </p>
+                <ol>
+                  <li>
+                    Open <b>Manage 3D settings</b>, then <b>Program Settings</b>
+                    .
+                  </li>
+                  <li>
+                    Select or add <b>RobloxPlayerBeta.exe</b>.
+                  </li>
+                  <li>
+                    Set <b>Background Application Max Frame Rate</b> to{" "}
+                    <b>20 FPS</b> and click <b>Apply</b>.
+                  </li>
+                </ol>
+                <button
+                  className="primary"
+                  onClick={() => invoke("open_nvidia_panel").catch(fail)}
+                >
+                  Open NVIDIA Control Panel <ExternalLink />
+                </button>
+                <p>Choose Off in the same menu to remove the cap.</p>
+              </section>
+            </div>
+          )}
           {page === 2 && (
             <label className="auto-open">
               <input

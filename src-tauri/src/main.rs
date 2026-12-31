@@ -12,6 +12,16 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
 }
 
+#[tauri::command]
+fn open_nvidia_panel() -> Result<()> {
+    let windows = std::env::var_os("SystemRoot").ok_or("Windows directory unavailable")?;
+    let root = std::path::PathBuf::from(windows);
+    if !root.join("System32/nvapi64.dll").is_file() {
+        return Err("NVIDIA driver not detected.".into());
+    }
+    std::process::Command::new(root.join("explorer.exe")).arg(r"shell:AppsFolder\NVIDIACorp.NVIDIAControlPanel_56jybvy8sckqj!NVIDIACorp.NVIDIAControlPanel").spawn().map_err(|_|"Could not open NVIDIA Control Panel.")?;
+    Ok(())
+}
 fn main() {
     let root = std::path::PathBuf::from(
         std::env::var_os("LOCALAPPDATA").expect("Local application directory missing"),
@@ -20,6 +30,7 @@ fn main() {
     fn handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
         tauri::generate_handler![
             snapshot,
+            open_nvidia_panel,
             joins::join_status,
             monitor::session_alerts,
             joins::playing_windows,

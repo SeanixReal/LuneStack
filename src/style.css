@@ -834,3 +834,50 @@ dialog .tick input {
 dialog .close-selected {
   color: #ffcf99;
 }
+
+.performance {
+  display: grid;
+  gap: 16px;
+  max-width: 820px;
+}
+.performance section {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 22px;
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.performance h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  margin-bottom: 4px;
+}
+.performance h2 svg {
+  color: var(--a);
+  width: 21px;
+  height: 21px;
+}
+.performance .auto-open {
+  margin: 0;
+}
+.performance p,
+.performance ol {
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.55;
+  margin: 0;
+}
+.performance ol {
+  padding-left: 19px;
+}
+.performance li + li {
+  margin-top: 5px;
+}
+.performance b {
+  color: var(--ink);
+  font-weight: 600;
+}
