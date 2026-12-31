@@ -56,6 +56,10 @@ try {
     window.closedPlayers = [];
     window.finishedLaunches = [];
     window.playClicks = [];
+    window.keys = [];
+    const repeat = window.setInterval.bind(window);
+    window.setInterval = (fn, ms, ...args) =>
+      repeat(fn, ms === 600000 ? 100 : ms, ...args);
     let seq = 0;
     window.__TAURI_INTERNALS__ = {
       metadata: {
@@ -67,6 +71,11 @@ try {
         if (name === "join_status") {
           window.joinChecks = (window.joinChecks || 0) + 1;
           return window.joinState || "waiting";
+        }
+        if (name === "playing_windows") return [players[0]];
+        if (name === "control" && args.action === "space") {
+          window.keys.push(args);
+          return;
         }
         if (name === "snapshot")
           return { players: [...players], background: [], active };
@@ -133,6 +142,20 @@ try {
     await click("Save");
   }
   await shot("dashboard");
+  const idle = page.getByRole("switch", { name: "Anti-AFK" });
+  assert.equal(await idle.isChecked(), false);
+  assert.deepEqual(await page.evaluate(() => window.keys), []);
+  await idle.check();
+  await page.waitForFunction(() => window.keys.length > 0);
+  await idle.uncheck();
+  const sent = await page.evaluate(() => window.keys);
+  assert.ok(
+    sent.every(
+      (k) => k.pid === 14160 && k.window === 6001 && k.action === "space",
+    ),
+  );
+  await page.waitForTimeout(250);
+  assert.deepEqual(await page.evaluate(() => window.keys), sent);
   await page.setViewportSize({ width: 760, height: 540 });
   await shot("sessions-compact");
   await page.setViewportSize({ width: 1120, height: 760 });

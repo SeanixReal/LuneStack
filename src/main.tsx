@@ -293,6 +293,40 @@ function App() {
     [scanError, scanFailed] = useState("");
   const [modal, ask] = useState<Prompt | null>(null),
     [remaining, setRemaining] = useState(0);
+  const [antiAfk, setAntiAfk] = useState(false);
+  const [afkResult, setAfkResult] = useState("");
+  useEffect(() => {
+    if (!antiAfk || remaining) return;
+    let cancelled = false;
+    const timer = window.setInterval(
+      async () => {
+        const players = await invoke<Snapshot["players"]>(
+          "playing_windows",
+        ).catch(() => []);
+        let sent = 0;
+        for (const { pid, window: handle } of players) {
+          if (cancelled) return;
+          if (
+            await invoke("control", {
+              pid,
+              window: handle,
+              action: "space",
+            }).then(
+              () => true,
+              () => false,
+            )
+          )
+            sent++;
+        }
+        if (!cancelled) setAfkResult("Last check: " + sent + " sent");
+      },
+      10 * 60 * 1000,
+    );
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [antiAfk, remaining]);
   const [paused, setPaused] = useState(false);
   const [autoOpen, setAutoOpen] = useState(savedAutoOpen);
   const launchSequence = useRef(0);
@@ -1080,6 +1114,33 @@ function App() {
               />
               Automatically open Roblox
               <small>Built-in profiles only</small>
+            </label>
+          )}
+          {page === 0 && (
+            <label
+              className="auto-open"
+              title="Uses local Roblox logs. Simulated input may be ignored or break game rules."
+            >
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Anti-AFK"
+                checked={antiAfk}
+                onChange={(e) => {
+                  setAntiAfk(e.currentTarget.checked);
+                  setAfkResult("");
+                }}
+              />
+              Anti-AFK{" "}
+              <small>
+                Space every 10 min in background games
+                {antiAfk &&
+                  (remaining
+                    ? " / Paused during launch"
+                    : afkResult
+                      ? " / " + afkResult
+                      : "")}
+              </small>
             </label>
           )}
           {page === 0 &&

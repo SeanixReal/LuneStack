@@ -62,7 +62,8 @@ fn parse(bytes: &[u8]) -> Option<Join> {
             || msg.starts_with("SingleSurfaceApp] launchUGCGame")
             || msg.starts_with("Output] ! Joining game ")
             || msg.to_ascii_lowercase().contains("disconnect")
-            || msg.contains("challenge is required")
+            || msg.to_ascii_lowercase().contains("challenge")
+                && (msg.contains("403") || msg.contains("required"))
         {
             pending = None;
             ready = false;
@@ -95,14 +96,13 @@ fn owner(thread: u32) -> Option<u32> {
     }
 }
 
-fn read_join(path: &Path) -> Option<Join> {
+fn read_join(path: &Path, limit: u64) -> Option<Join> {
     let mut f = File::open(path).ok()?;
-    const LIMIT: u64 = 1024 * 1024;
-    let offset = f.metadata().ok()?.len().saturating_sub(LIMIT);
+    let offset = f.metadata().ok()?.len().saturating_sub(limit);
     f.seek(SeekFrom::Start(offset)).ok()?;
     let mut buf = Vec::new();
-    f.take(LIMIT + 1).read_to_end(&mut buf).ok()?;
-    if buf.len() as u64 > LIMIT {
+    f.take(limit + 1).read_to_end(&mut buf).ok()?;
+    if buf.len() as u64 > limit {
         return None;
     }
     parse(&buf)
@@ -113,6 +113,10 @@ fn check(pid: u32, window: usize, place: u64) -> Option<&'static str> {
     if !players.iter().any(|p| p.pid == pid && p.window == window) {
         return None;
     }
+    let matches = matches_for(&players, 1024 * 1024)?;
+    classify(&matches, players.len(), pid, place)
+}
+fn matches_for(players: &[crate::desktop::Player], limit: u64) -> Option<HashMap<u32, Join>> {
     let starts = players
         .iter()
         .map(|p| Some((p.pid, started(p.pid)?)))
@@ -138,7 +142,7 @@ fn check(pid: u32, window: usize, place: u64) -> Option<&'static str> {
         if !starts.values().any(|&start| fresh(start)) {
             continue;
         }
-        let Some(join) = read_join(&entry.path()) else {
+        let Some(join) = read_join(&entry.path(), limit) else {
             continue;
         };
         let Some(id) = owner(join.thread) else {
@@ -149,7 +153,7 @@ fn check(pid: u32, window: usize, place: u64) -> Option<&'static str> {
             return None;
         }
     }
-    classify(&matches, starts.len(), pid, place)
+    Some(matches)
 }
 
 fn classify(
@@ -183,11 +187,37 @@ pub async fn join_status(pid: u32, window: usize, game: String) -> &'static str 
         .unwrap_or("waiting")
 }
 
+// Only return window references to the local dashboard. No log text or account IDs.
+#[tauri::command]
+pub async fn playing_windows() -> Vec<crate::desktop::Player> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let players = scan().ok()?.players;
+        let matches = matches_for(&players, 16 * 1024 * 1024)?;
+        Some(
+            players
+                .into_iter()
+                .filter(|p| matches.contains_key(&p.pid))
+                .collect::<Vec<_>>(),
+        )
+    })
+    .await
+    .ok()
+    .flatten()
+    .unwrap_or_default()
+}
 #[cfg(test)]
 mod tests {
     use super::*;
     const JOIN:&str="2026-01-01T00:00:00Z,0.2,1abc,6 [FLog::GameJoinLoadTime] Report game_join_loadtime: placeid:123, join_time:1, userid:456, \n";
     const READY: &str = "2026-01-01T00:00:01Z,1.2,ba,6 [FLog::Network] Join snapshot timer: 1.5\n";
+    #[test]
+    #[ignore = "read-only check against local Roblox players"]
+    fn inspect_background_candidates() {
+        let candidates = tauri::async_runtime::block_on(playing_windows());
+        for player in candidates {
+            println!("Joined player PID {}", player.pid);
+        }
+    }
     #[test]
     fn require_distinct_players_and_the_requested_place() {
         let first = Join {
@@ -235,6 +265,7 @@ mod tests {
     fn stale_join_is_invalid_after_exit() {
         for msg in [
             "Network] Disconnect reason: 276",
+            "Http] 403 challenge required",
             "SingleSurfaceApp] returnToLuaApp",
             "SingleSurfaceApp] launchUGCGame",
         ] {

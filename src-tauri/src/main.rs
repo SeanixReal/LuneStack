@@ -20,6 +20,7 @@ fn main() {
         tauri::generate_handler![
             snapshot,
             joins::join_status,
+            joins::playing_windows,
             set_mode,
             tile,
             control,
