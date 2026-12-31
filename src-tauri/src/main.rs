@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod auto_open;
 mod desktop;
+mod joins;
 mod library;
 use desktop::{control, set_mode, snapshot, tile, Mode};
 use library::{forget, library, open_account, save_account, save_game, Store};
@@ -18,6 +19,7 @@ fn main() {
     fn handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
         tauri::generate_handler![
             snapshot,
+            joins::join_status,
             set_mode,
             tile,
             control,
