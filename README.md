@@ -16,6 +16,7 @@ Extract the ZIP and run **LuneStack.exe**. Keep the DLL next to it.
 1. Before opening Roblox, start **Multi-instance mode**.
 2. Add your accounts and sign in to Roblox once per profile.
 3. Save a game link, pick your accounts and click **Launch selected**.
+4. Check the username in-game before clicking **In game · Launch next**.
 
 Built-in profiles can [open Roblox automatically](docs/wiki/Launching-games.md#automatically-open-roblox). You can turn this off in **Games**.
 

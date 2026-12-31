@@ -2,7 +2,7 @@
 
 ## Several windows show the same account after verification
 
-Roblox Home can show the same username in several windows even when the browser profiles are separate. Avoid **Reconnect** or launching from those Home windows. In **Sessions → Recover**, choose the affected profiles and game. Confirm only the affected windows. If a window is unlinked or linked incorrectly, close it yourself first. Leave healthy games running. Use **Wait for my OK between launches** to check each player.
+Roblox Home can show the same username in several windows even when the browser profiles are separate. Avoid **Reconnect** or launching from those Home windows. In **Sessions → Recover**, choose the affected profiles and game. Confirm only the affected windows. If a window is unlinked or linked incorrectly, close it yourself first. Leave healthy games running. The queue pauses between accounts.
 
 Verification is manual. An idle reminder cannot restore a browser profile or change the account used by Roblox Home.
 
@@ -12,7 +12,7 @@ If several clients return as the same user, pressing **Reconnect** in each one c
 
 1. Cancel any pending queue. In **Sessions → Recover**, select only the affected profiles and pick the game. Leave working profiles unchecked.
 2. Use the focus icon to identify a linked window before confirming its closure. For unlinked windows, close the affected player yourself. To check a browser login, select a single profile and use **Check profile**.
-3. Choose **Relaunch**. To check each join before the next launch, tick **Wait for my OK between launches**. Complete any Roblox challenge yourself, verify the in-game username, then choose **Resume**. If the username is wrong, cancel the queue.
+3. Choose **Relaunch**. Complete any Roblox challenge yourself, verify the in-game username, then choose **In game · Launch next**. If the username is wrong, cancel the queue.
 4. If the wrong user returns again, stop launching. Check the Roblox login in each profile, including whether the same user is signed in twice. If you don't recognize a session, review [Roblox session management](https://en.help.roblox.com/hc/en-us/articles/14482664311060-Session-Management).
 
 ![Recover several sessions with one saved game](../recover.png)

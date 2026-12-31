@@ -5,7 +5,7 @@
 3. For one profile, select its destination in **Accounts** and use the row’s **Launch** button. [Recover one or more sessions](Troubleshooting.md) from **Sessions**.
 4. Check the names and destination before confirming. Using an account already in a game can interrupt it. Handle Roblox and Windows prompts yourself.
 
-The queue opens each profile’s game page. The old direct link could reuse the account in an existing Roblox window. LuneStack waits for a new player window across four polls before continuing. This cannot verify the account or game. Avoid starting other players during a batch.
+For a batch, LuneStack waits for a new player window and then pauses. Check the username inside the game before choosing **In game · Launch next**. If you land on Roblox Home or see the wrong account, choose **Cancel queue**. Your open players stay open.
 
 ## Automatically open Roblox
 
@@ -17,7 +17,7 @@ If the button is unavailable or has changed, use **Pages only** and press Play y
 
 Under **Sessions → Recover**, tick the affected profiles and choose the game. The optional close confirmation applies only to the listed window IDs. LuneStack requests a normal close and waits for those windows to disappear. If a player stays open or an unrelated window changes, review Sessions before retrying.
 
-**Wait for my OK between launches** pauses after each new window except the last. Leave it off to run the batch automatically.
+Recovery uses the same confirmation between accounts as a normal launch.
 
 ## Press-and-hold checks
 
