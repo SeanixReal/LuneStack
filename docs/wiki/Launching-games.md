@@ -5,7 +5,15 @@
 3. For one profile, select its destination in **Accounts** and use the row’s **Launch** button. [Recover one or more sessions](Troubleshooting.md) from **Sessions**.
 4. Check the names and destination before confirming. Using an account already in a game can interrupt it. Handle Roblox and Windows prompts yourself.
 
-For a batch, LuneStack waits for a new player window and then pauses. Check the username inside the game before choosing **In game · Launch next**. If you land on Roblox Home or see the wrong account, choose **Cancel queue**. Your open players stay open.
+## Checking game joins
+
+**Launch next after Roblox logs a game join** starts checked for each batch. LuneStack waits for the requested game to connect before launching the next profile. A new window, Roblox Home or a CAPTCHA alone won’t advance the queue. Complete verification yourself. If you land on Home, check the username before starting the saved game.
+
+![Waiting for a game join](../joining.png)
+
+If the game is running but the queue is waiting, choose **Check manually**. After about two minutes of checks, LuneStack also offers manual confirmation. Verify the username in-game before clicking **In game · Launch next**. Cancel if the account is wrong. Uncheck the option before launch to skip log checks for the whole batch.
+
+The check runs between launches. It stops the queue if it detects a duplicate user on the new player or a different place. It cannot match nicknames to Roblox usernames or detect later account switches.
 
 ## Automatically open Roblox
 
@@ -17,7 +25,7 @@ If the button is unavailable or has changed, use **Pages only** and press Play y
 
 Under **Sessions → Recover**, tick the affected profiles and choose the game. The optional close confirmation applies only to the listed window IDs. LuneStack requests a normal close and waits for those windows to disappear. If a player stays open or an unrelated window changes, review Sessions before retrying.
 
-Recovery uses the same confirmation between accounts as a normal launch.
+Recovery uses the same join checks as a normal launch.
 
 ## Press-and-hold checks
 
