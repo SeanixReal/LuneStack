@@ -11,7 +11,8 @@ flowchart LR
   B --> W[Roblox website]
   X --> W
   W -->|Browser prompt or Play| P[Roblox Player]
-  B -->|Confirmed game launch| A{Profile, origin and page match?}
+  B -->|Confirmed launch| C[Play on saved game page]
+  C --> A{Profile, origin and page match?}
   A -->|One allowed player link| P
   A -->|Otherwise| W
   D -->|New player observed| R
@@ -21,6 +22,8 @@ flowchart LR
 ```
 
 ## Trust boundaries
+
+- The queue opens the regular game page. For built-in profiles, Windows UI Automation looks for one visible, enabled button in the website’s Play container. The app checks the profile, place and pending request again before invoking the button. No script is added to the website or the game. Generic `roblox:` navigation is blocked to avoid reusing a different desktop session.
 
 - [Automatic opening](../src-tauri/src/auto_open.rs) applies to confirmed built-in launches only. Rust checks the requesting WebView2 profile, HTTPS origin, exact saved launch page and player link before handing it to the Windows protocol handler. A one-use request expires after 90 seconds and clears on cancellation or completion. The link may contain a temporary ticket. It stays in the native callback and is never logged, stored or passed to React. The dashboard saves the on/off choice locally. Edge and system policies are unchanged.
 

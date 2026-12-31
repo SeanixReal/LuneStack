@@ -1,5 +1,11 @@
 # Troubleshooting
 
+## Several windows show the same account after verification
+
+Roblox Home can show the same username in several windows even when the browser profiles are separate. Avoid **Reconnect** or launching from those Home windows. In **Sessions → Recover**, choose the affected profiles and game. Confirm only the affected windows. If a window is unlinked or linked incorrectly, close it yourself first. Leave healthy games running. Use **Wait for my OK between launches** to check each player.
+
+Verification is manual. An idle reminder cannot restore a browser profile or change the account used by Roblox Home.
+
 ## Same account launched elsewhere (error 276)
 
 If several clients return as the same user, pressing **Reconnect** in each one can displace a working session. Roblox controls that button. Browser profiles are separate, but LuneStack cannot verify or change which account the native player uses when it reconnects.
