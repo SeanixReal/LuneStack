@@ -264,10 +264,7 @@ function RecoveryProfiles({
         </label>
       )}
       {selected.length > 1 && (
-        <label className="tick">
-          <input type="checkbox" name="step" />
-          Wait for my OK between launches
-        </label>
+        <p>Confirm each account is in-game before the next one opens.</p>
       )}
     </>
   );
@@ -640,14 +637,7 @@ function App() {
             }),
           async () => (await invoke<Snapshot>("snapshot")).players,
         );
-        await beginLaunch(
-          list,
-          destination,
-          needsMode,
-          initial.active,
-          form.has("step"),
-          keep,
-        );
+        await beginLaunch(list, destination, needsMode, initial.active, keep);
       },
     });
   }
@@ -684,6 +674,9 @@ function App() {
               {list.length} profiles · {list.map((a) => a.label).join(" · ")}
             </p>
           )}
+          {list.length > 1 && (
+            <p>Confirm each account is in-game before the next one opens.</p>
+          )}
           Launching an active account can disconnect it.
           {needsMode && !active && (
             <p>This starts multi-instance mode. Your account may be at risk.</p>
@@ -699,7 +692,6 @@ function App() {
     destination: Game,
     needsMode: boolean,
     expectedActive: boolean,
-    step = false,
     keep?: Snapshot["players"],
   ) {
     const initial = await invoke<Snapshot>("snapshot");
@@ -770,7 +762,7 @@ function App() {
         if (found && !abort.signal.aborted) {
           expected = [...snapshot.players, found];
           setRows((prev) => markRequest(prev, found, a.id));
-          if (step && a !== list[list.length - 1]) {
+          if (a !== list[list.length - 1]) {
             review("Check " + a.label + " in Roblox");
             pause(true);
             return;
@@ -914,12 +906,18 @@ function App() {
                 </strong>
                 <small>
                   {paused
-                    ? "Resume when the right account is in game."
+                    ? reviewing
+                      ? "Check the username in-game. Cancel if Roblox shows Home or the wrong account."
+                      : "Resume after verification."
                     : "Pause for CAPTCHA or sign-in."}
                 </small>
               </div>
-              <button onClick={() => pause(!paused)}>
-                {paused ? "Resume" : "Pause"}
+              <button key={reviewing || "pause"} onClick={() => pause(!paused)}>
+                {reviewing
+                  ? "In game · Launch next"
+                  : paused
+                    ? "Resume"
+                    : "Pause"}
               </button>
               <button onClick={stopQueue}>Cancel queue</button>
             </div>

@@ -212,6 +212,11 @@ try {
   await page.getByText(/Queue paused/).waitFor();
   await shot("verification");
   await click("Resume");
+  await page.getByText(/Check Blue Moon in Roblox/).waitFor({ timeout: 12000 });
+  // Stay past the ordinary 1.5s queue delay without approving the next account.
+  await page.waitForTimeout(2000);
+  assert.equal(await page.evaluate(() => window.requests.length), 1);
+  await click("In game · Launch next");
   await page.waitForFunction(() => window.requests.length === 2, null, {
     timeout: 16000,
   });
@@ -236,7 +241,7 @@ try {
   await click("Relaunch");
   assert.deepEqual(await page.evaluate(() => window.closedPlayers), []);
   await page.getByLabel(/Close these 2 windows/).check();
-  await page.getByLabel("Wait for my OK between launches").check();
+  await page.getByText(/Confirm each account is in-game/).waitFor();
   await shot("recover");
   await click("Relaunch");
   await page.getByText(/Check Blue Moon in Roblox/).waitFor({ timeout: 11000 });
@@ -245,9 +250,9 @@ try {
     [30001, 30002],
   );
   assert.equal(await page.evaluate(() => window.requests.length), 3);
-  await click("Resume");
+  await click("In game · Launch next");
   await page.getByText(/Check Main in Roblox/).waitFor({ timeout: 13000 });
-  await click("Resume");
+  await click("In game · Launch next");
   await page.waitForFunction(() => window.requests.length === 5, null, {
     timeout: 9000,
   });
@@ -272,6 +277,7 @@ try {
     play: true,
   });
   assert.equal(await automatic.isDisabled(), true);
+  await page.getByText(/Check Blue Moon in Roblox/).waitFor({ timeout: 12000 });
   await page
     .getByRole("button", { name: /Sessions/ })
     .first()
