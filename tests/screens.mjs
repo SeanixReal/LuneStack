@@ -55,6 +55,7 @@ try {
     window.requests = [];
     window.closedPlayers = [];
     window.finishedLaunches = [];
+    window.playClicks = [];
     let seq = 0;
     window.__TAURI_INTERNALS__ = {
       metadata: {
@@ -63,6 +64,10 @@ try {
       },
       transformCallback: () => 1,
       invoke: async (name, args) => {
+        if (name === "join_status") {
+          window.joinChecks = (window.joinChecks || 0) + 1;
+          return window.joinState || "waiting";
+        }
         if (name === "snapshot")
           return { players: [...players], background: [], active };
         if (name === "control" && args.action === "close") {
@@ -77,9 +82,10 @@ try {
           window.finishedLaunches.push(args.id);
           return;
         }
-        if (name === "open_account") {
-          window.requests.push(args);
-          if (args.play)
+        if (name === "open_account" || name === "try_profile_play") {
+          if (name === "open_account") window.requests.push(args);
+          else window.playClicks.push(args.id);
+          if (name === "try_profile_play" || (args.play && !args.autoOpenId))
             players.push({
               pid: 30000 + ++seq,
               window: 9000 + seq,
@@ -210,6 +216,16 @@ try {
   await page.getByText(/Queue paused/).waitFor();
   await shot("verification");
   await click("Resume");
+  await page.waitForFunction(() => window.joinChecks >= 1, null, {
+    timeout: 12000,
+  });
+  // Stay past the ordinary 1.5s queue delay without approving the next account.
+  await page.waitForTimeout(2000);
+  assert.equal(await page.evaluate(() => window.requests.length), 1);
+  await shot("joining");
+  await page.evaluate(() => {
+    window.joinState = "joined";
+  });
   await page.waitForFunction(() => window.requests.length === 2, null, {
     timeout: 16000,
   });
@@ -218,6 +234,7 @@ try {
     { id: "1", game: "13000", play: true },
   ]);
   assert.deepEqual(await page.evaluate(() => window.finishedLaunches), [1]);
+  assert.deepEqual(await page.evaluate(() => window.playClicks), [1]);
   await button("Cancel queue").waitFor({ state: "hidden", timeout: 12000 });
   assert.equal(await page.getByText(/Requested via Main/).count(), 0);
   await click("Launch selected");
@@ -233,7 +250,7 @@ try {
   await click("Relaunch");
   assert.deepEqual(await page.evaluate(() => window.closedPlayers), []);
   await page.getByLabel(/Close these 2 windows/).check();
-  await page.getByLabel("Wait for my OK between launches").check();
+  await page.getByLabel(/Launch next after Roblox logs/).uncheck();
   await shot("recover");
   await click("Relaunch");
   await page.getByText(/Check Blue Moon in Roblox/).waitFor({ timeout: 11000 });
@@ -242,9 +259,9 @@ try {
     [30001, 30002],
   );
   assert.equal(await page.evaluate(() => window.requests.length), 3);
-  await click("Resume");
+  await click("In game · Launch next");
   await page.getByText(/Check Main in Roblox/).waitFor({ timeout: 13000 });
-  await click("Resume");
+  await click("In game · Launch next");
   await page.waitForFunction(() => window.requests.length === 5, null, {
     timeout: 9000,
   });
@@ -269,6 +286,9 @@ try {
     play: true,
   });
   assert.equal(await automatic.isDisabled(), true);
+  await button("Check manually").waitFor({ timeout: 12000 });
+  await click("Check manually");
+  await page.getByText(/Check Blue Moon in Roblox/).waitFor();
   await page
     .getByRole("button", { name: /Sessions/ })
     .first()

@@ -16,13 +16,13 @@ use windows_sys::Win32::{
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Player {
-    pid: u32,
-    window: usize,
+    pub(crate) pid: u32,
+    pub(crate) window: usize,
     minimized: bool,
 }
 #[derive(Default, Serialize)]
 pub struct Snapshot {
-    players: Vec<Player>,
+    pub(crate) players: Vec<Player>,
     background: Vec<u32>,
     active: bool,
 }
@@ -51,7 +51,7 @@ unsafe extern "system" fn visit(w: HWND, data: LPARAM) -> i32 {
     }
     1
 }
-fn scan() -> Result<Snapshot> {
+pub(crate) fn scan() -> Result<Snapshot> {
     let mut s = Scan {
         ids: HashSet::new(),
         players: vec![],

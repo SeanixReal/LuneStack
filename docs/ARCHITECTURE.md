@@ -11,7 +11,8 @@ flowchart LR
   B --> W[Roblox website]
   X --> W
   W -->|Browser prompt or Play| P[Roblox Player]
-  B -->|Confirmed game launch| A{Profile, origin and page match?}
+  B -->|Confirmed launch| C[Play on saved game page]
+  C --> A{Profile, origin and page match?}
   A -->|One allowed player link| P
   A -->|Otherwise| W
   D -->|New player observed| R
@@ -22,6 +23,8 @@ flowchart LR
 
 ## Trust boundaries
 
+- The queue opens the regular game page. For built-in profiles, Windows UI Automation looks for one visible, enabled button in the website’s Play container. The app checks the profile, place and pending request again before invoking the button. No script is added to the website or the game. Generic `roblox:` navigation is blocked to avoid reusing a different desktop session.
+
 - [Automatic opening](../src-tauri/src/auto_open.rs) applies to confirmed built-in launches only. Rust checks the requesting WebView2 profile, HTTPS origin, exact saved launch page and player link before handing it to the Windows protocol handler. A one-use request expires after 90 seconds and clears on cancellation or completion. The link may contain a temporary ticket. It stays in the native callback and is never logged, stored or passed to React. The dashboard saves the on/off choice locally. Edge and system policies are unchanged.
 
 - The React UI has a narrow window permission list. It has no filesystem, generic shell, HTTP or updater plugin. The main webview is limited to the local Tauri host. The production bundle needs no HTTP listener.
@@ -30,7 +33,8 @@ flowchart LR
 - Multi-instance mode holds two optional session-local mutexes. A dedicated owner thread acquires ROBLOX_singletonMutex and reserves the name ROBLOX_singletonEvent with a second mutex. Partial acquisition unwinds on that thread. Stopping signals the worker and waits for cleanup. Closing while active requires confirmation.
 - Each label has a random ID and a browser preference on line four. Older records default to Edge. The Edge path and per-label data folders come from Rust. Browser windows receive only fixed Roblox links constructed from validated inputs.
 - Built-in windows use separate WebView2 data directories. Their top-level navigation allows HTTPS on roblox.com and www.roblox.com plus Roblox protocol handoffs. New windows are denied. Remote views have no dashboard capabilities and the host rejects their app command invocations. Closing one does not stop multi-instance mode.
-- The [launch queue](wiki/Launching-games.md) takes a snapshot of the confirmed labels and place ID. Four observations of the same new process and window pair attach an in-memory record of the requesting profile. Repeated launches for that profile are blocked while the observed pair survives. **Recover** reuses a selected list of profile IDs. It can only close linked players after confirmation. The queue checks for changed windows between launches. It never drives native Reconnect. New player detection measures window changes only. It does not inspect Roblox login state or player memory.
+- The [launch queue](wiki/Launching-games.md) takes a snapshot of the confirmed labels and place ID. Four observations of the same new process and window pair attach an in-memory record of the requesting profile. Repeated launches for that profile are blocked while the observed pair survives. **Recover** reuses a selected list of profile IDs. It can only close linked players after confirmation. The queue checks for changed windows before opening the next profile. It never drives native Reconnect.
+- [Join detection](../src-tauri/src/joins.rs) checks recent player logs between launches. The log creation time must fall within the first two minutes of the live process. The join thread must belong to that process. A game join report must precede a network join snapshot. Rust compares the place and user IDs in memory and returns only a status. React requires two successive positive checks. Missing or ambiguous evidence falls back to manual review.
 - **Close all** checks the confirmed set of player windows against a new scan. It includes unlinked and minimized players. Rust rechecks the PID and window handle before every WM_CLOSE. After four seconds the dashboard retries surviving pairs once and reports any that remain open. It never terminates a process.
 - Network restrictions on the local dashboard do not apply to the online profiles or replace a firewall. WebView2 may contact Microsoft. LuneStack does not change Windows policies or firewall settings.
 
@@ -43,6 +47,6 @@ flowchart LR
 | Layouts | Checked bounds, coverage and non-overlap for 1 to 128 windows with a negative monitor origin, across three layouts. |
 | React | Tested game URL validation, filtering, selection, queue timing and failure handling. Rendered mock sessions in desktop and narrow views. |
 | Windows | Started the packaged application and checked its native accessibility tree for rendered controls. Sampled the host and WebView2 processes. Observed outbound HTTPS from WebView2. |
-| Live observation | Five running Windows players were detected during development with the previous helper active. The new launch queue was exercised with simulated processes. Real in-app authentication and successful joins for each selected account remain unverified. |
+| Live observation | The read-only detector matched five live players. Queue transitions were tested with simulated game joins. |
 
 The main entry points are [the Rust host](../src-tauri/src/main.rs), [window management](../src-tauri/src/desktop.rs), [storage and launch logic](../src-tauri/src/library.rs), [the UI](../src/main.tsx) and [the TypeScript state logic](../src/model.ts).

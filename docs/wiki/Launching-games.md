@@ -5,19 +5,27 @@
 3. For one profile, select its destination in **Accounts** and use the row’s **Launch** button. [Recover one or more sessions](Troubleshooting.md) from **Sessions**.
 4. Check the names and destination before confirming. Using an account already in a game can interrupt it. Handle Roblox and Windows prompts yourself.
 
-The queue uses [Roblox’s web launch link](https://create.roblox.com/docs/production/promotion/deeplinks). It waits for one new player process to keep a visible window across four polls before continuing. This cannot verify the account or game. Avoid starting other players during a batch.
+## Checking game joins
+
+**Launch next after Roblox logs a game join** starts checked for each batch. LuneStack waits for the requested game to connect before launching the next profile. A new window, Roblox Home or a CAPTCHA alone won’t advance the queue. Complete verification yourself. If you land on Home, check the username before starting the saved game.
+
+![Waiting for a game join](../joining.png)
+
+If the game is running but the queue is waiting, choose **Check manually**. After about two minutes of checks, LuneStack also offers manual confirmation. Verify the username in-game before clicking **In game · Launch next**. Cancel if the account is wrong. Uncheck the option before launch to skip log checks for the whole batch.
+
+The check runs between launches. It stops the queue if it detects a duplicate user on the new player or a different place. It cannot match nicknames to Roblox usernames or detect later account switches.
 
 ## Automatically open Roblox
 
-The switch in **Games** starts on. When you confirm a launch, each built-in profile can open Roblox Player once from the saved game’s launch page. Turn it off to use the browser’s usual permission prompt. LuneStack remembers this setting on your PC.
+The switch in **Games** starts on. When you confirm a launch, LuneStack presses the website’s Play button once in each built-in profile. With the switch off or in Edge, press Play yourself. LuneStack remembers this setting on your PC.
 
-Edge and **Pages only** keep their own prompts. If the link changes or takes more than 90 seconds, you may still see **Open Roblox**. Sign-in and verification stay manual.
+If the button is unavailable or has changed, use **Pages only** and press Play yourself. Edge keeps its own prompts. Sign-in and verification stay manual.
 
 ## Recover a group
 
 Under **Sessions → Recover**, tick the affected profiles and choose the game. The optional close confirmation applies only to the listed window IDs. LuneStack requests a normal close and waits for those windows to disappear. If a player stays open or an unrelated window changes, review Sessions before retrying.
 
-**Wait for my OK between launches** pauses after each new window except the last. Leave it off to run the batch automatically.
+Recovery uses the same join checks as a normal launch.
 
 ## Press-and-hold checks
 

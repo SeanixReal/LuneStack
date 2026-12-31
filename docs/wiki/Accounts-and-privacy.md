@@ -13,6 +13,10 @@ On managed PCs, [WebView2 policy](https://learn.microsoft.com/microsoft-edge/web
 
 To check a nickname, choose a game, click **Launch** on that profile and use **Check profile** in the dialog. This opens Roblox home in the same browser profile without starting a game. Check the @username there before confirming.
 
+## Local join checks
+
+Between launches, LuneStack reads up to the last 1 MiB of recent Roblox player logs to check the game and compare user IDs across open players. These checks run locally. LuneStack saves no log contents or Roblox user IDs. Uncheck **Launch next after Roblox logs a game join** in the launch dialog to skip this for the batch.
+
 ## What stays on disk
 
 The app preserves the existing `%LOCALAPPDATA%\OfflineMulti` folder. Labels and games are plain text. **Edge** and **Profiles** contain sensitive browser data, including session cookies. Never share those folders. Other programs running as the same Windows user may have access. Separate profiles help keep sign-ins apart and do not isolate untrusted software.

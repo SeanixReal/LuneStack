@@ -213,12 +213,10 @@ impl Store {
             Some(_) => return Err("Invalid account action.".into()),
             None => match game {
                 None if !play => "https://www.roblox.com/home".to_string(),
+                // /games/start can reuse the desktop app's current account.
+                // Let the signed-in game page issue its own Play request instead.
                 Some(g) if lib.games.iter().any(|x| x.id == g) => {
-                    if play {
-                        format!("https://www.roblox.com/games/start?placeId={g}")
-                    } else {
-                        format!("https://www.roblox.com/games/{g}")
-                    }
+                    format!("https://www.roblox.com/games/{g}")
                 }
                 _ => return Err("Choose a saved destination.".into()),
             },
@@ -318,7 +316,7 @@ pub fn allowed_navigation(url: &tauri::Url) -> bool {
         && url.port().is_none()
         && url.username().is_empty()
         && url.password().is_none())
-        || matches!(url.scheme(), "roblox-player" | "roblox")
+        || url.scheme() == "roblox-player"
 }
 
 #[tauri::command]
@@ -352,8 +350,14 @@ pub async fn open_account(
             fs::create_dir_all(&folder).map_err(io)?;
             // Register the WebView2 handler before the first game page can launch.
             let blank = tauri::Url::parse("about:blank").unwrap();
+            let launches = pending.inner().clone();
             let window =
                 tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::External(blank))
+                    .on_page_load(move |window, event| {
+                        if matches!(event.event(), tauri::webview::PageLoadEvent::Finished) {
+                            launches.loaded(window.label(), event.url().as_str());
+                        }
+                    })
                     .title(title)
                     .inner_size(1020., 740.)
                     .data_directory(folder)
@@ -418,6 +422,8 @@ mod tests {
             &tauri::Url::parse("https://www.roblox.com/login").unwrap()
         ));
         for bad in [
+            "roblox://experiences/start?placeId=42",
+            "roblox://placeId=42",
             "http://www.roblox.com",
             "https://roblox.com.example.org",
             "https://bob@roblox.com",
@@ -453,7 +459,7 @@ mod tests {
                 .launch_args(id, Some("92345678901234567".into()), true, None)
                 .unwrap()
                 .1,
-            "https://www.roblox.com/games/start?placeId=92345678901234567"
+            "https://www.roblox.com/games/92345678901234567"
         );
         assert!(store.launch_args(id, None, true, None).is_err());
         assert!(store.save(None, "NEW", "", false, false).is_err());

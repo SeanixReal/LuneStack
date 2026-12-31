@@ -1,0 +1,260 @@
+use crate::desktop::scan;
+use std::{
+    collections::HashMap,
+    fs::{self, File},
+    io::{Read, Seek, SeekFrom},
+    os::windows::fs::MetadataExt,
+    path::Path,
+};
+use windows_sys::Win32::{Foundation::*, System::Threading::*};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Join {
+    thread: u32,
+    place: u64,
+    user: u64,
+}
+
+fn parse(bytes: &[u8]) -> Option<Join> {
+    let mut pending = None;
+    let mut ready = false;
+    for raw in bytes.split_inclusive(|&b| b == b'\n') {
+        if !raw.ends_with(b"\n") {
+            return None;
+        }
+        let Ok(line) = std::str::from_utf8(raw) else {
+            continue;
+        };
+        let Some((header, msg)) = line.split_once(" [FLog::") else {
+            continue;
+        };
+        let mut fields = header.split(',');
+        if !fields.next()?.ends_with('Z') {
+            continue;
+        }
+        let thread = fields.nth(1)?;
+        if let Some(report) = msg.strip_prefix("GameJoinLoadTime] Report game_join_loadtime: ") {
+            let number = |key: &str| {
+                report
+                    .split(',')
+                    .find_map(|v| v.trim().strip_prefix(key))?
+                    .trim()
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|v| *v != 0)
+            };
+            pending = Some(Join {
+                thread: u32::from_str_radix(thread, 16).ok()?,
+                place: number("placeid:")?,
+                user: number("userid:")?,
+            });
+            ready = false;
+        } else if msg.starts_with("Network] Join snapshot timer: ") {
+            ready = pending.is_some()
+                && msg
+                    .split_once(": ")?
+                    .1
+                    .trim()
+                    .parse::<f64>()
+                    .is_ok_and(|n| n.is_finite() && n >= 0.);
+        } else if msg.starts_with("SingleSurfaceApp] returnToLuaApp")
+            || msg.starts_with("SingleSurfaceApp] leaveUGCGame")
+            || msg.starts_with("SingleSurfaceApp] launchUGCGame")
+            || msg.starts_with("Output] ! Joining game ")
+            || msg.to_ascii_lowercase().contains("disconnect")
+            || msg.contains("challenge is required")
+        {
+            pending = None;
+            ready = false;
+        }
+    }
+    pending.filter(|_| ready)
+}
+
+fn started(pid: u32) -> Option<u64> {
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let [mut start, mut end, mut kernel, mut user] = std::mem::zeroed::<[FILETIME; 4]>();
+        let ok = GetProcessTimes(h, &mut start, &mut end, &mut kernel, &mut user);
+        CloseHandle(h);
+        (ok != 0).then_some((start.dwHighDateTime as u64) << 32 | start.dwLowDateTime as u64)
+    }
+}
+fn owner(thread: u32) -> Option<u32> {
+    unsafe {
+        let h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, 0, thread);
+        if h.is_null() {
+            return None;
+        }
+        let pid = GetProcessIdOfThread(h);
+        CloseHandle(h);
+        (pid != 0).then_some(pid)
+    }
+}
+
+fn read_join(path: &Path) -> Option<Join> {
+    let mut f = File::open(path).ok()?;
+    const LIMIT: u64 = 1024 * 1024;
+    let offset = f.metadata().ok()?.len().saturating_sub(LIMIT);
+    f.seek(SeekFrom::Start(offset)).ok()?;
+    let mut buf = Vec::new();
+    f.take(LIMIT + 1).read_to_end(&mut buf).ok()?;
+    if buf.len() as u64 > LIMIT {
+        return None;
+    }
+    parse(&buf)
+}
+
+fn check(pid: u32, window: usize, place: u64) -> Option<&'static str> {
+    let players = scan().ok()?.players;
+    if !players.iter().any(|p| p.pid == pid && p.window == window) {
+        return None;
+    }
+    let starts = players
+        .iter()
+        .map(|p| Some((p.pid, started(p.pid)?)))
+        .collect::<Option<HashMap<_, _>>>()?;
+    let root = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+        .join("Roblox")
+        .join("logs");
+    let mut matches = HashMap::new();
+    for entry in fs::read_dir(root).ok()? {
+        let entry = entry.ok()?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.contains("_Player_") || name.contains("CrashHandler") || !name.ends_with(".log") {
+            continue;
+        }
+        let meta = entry.metadata().ok()?;
+        if !meta.is_file() || meta.file_attributes() & 0x400 != 0 {
+            continue;
+        }
+        let created = meta.creation_time();
+        // Only consider logs created during a live player's startup.
+        let fresh = |start: u64| created >= start && created - start <= 120 * 10_000_000;
+        if !starts.values().any(|&start| fresh(start)) {
+            continue;
+        }
+        let Some(join) = read_join(&entry.path()) else {
+            continue;
+        };
+        let Some(id) = owner(join.thread) else {
+            continue;
+        };
+        if starts.get(&id).is_some_and(|&start| fresh(start)) && matches.insert(id, join).is_some()
+        {
+            return None;
+        }
+    }
+    classify(&matches, starts.len(), pid, place)
+}
+
+fn classify(
+    matches: &HashMap<u32, Join>,
+    count: usize,
+    pid: u32,
+    place: u64,
+) -> Option<&'static str> {
+    let current = matches.get(&pid)?;
+    if current.place != place {
+        return Some("wrong");
+    }
+    if matches
+        .iter()
+        .any(|(&id, j)| id != pid && j.user == current.user)
+    {
+        return Some("duplicate");
+    }
+    if matches.len() != count {
+        return None;
+    }
+    Some("joined")
+}
+
+#[tauri::command]
+pub async fn join_status(pid: u32, window: usize, game: String) -> &'static str {
+    tauri::async_runtime::spawn_blocking(move || check(pid, window, game.parse().ok()?))
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or("waiting")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const JOIN:&str="2026-01-01T00:00:00Z,0.2,1abc,6 [FLog::GameJoinLoadTime] Report game_join_loadtime: placeid:123, join_time:1, userid:456, \n";
+    const READY: &str = "2026-01-01T00:00:01Z,1.2,ba,6 [FLog::Network] Join snapshot timer: 1.5\n";
+    #[test]
+    fn require_distinct_players_and_the_requested_place() {
+        let first = Join {
+            thread: 10,
+            place: 22,
+            user: 44,
+        };
+        let mut joins = HashMap::from([(1, first)]);
+        assert_eq!(classify(&joins, 2, 1, 22), None);
+        assert_eq!(classify(&joins, 1, 1, 33), Some("wrong"));
+        joins.insert(
+            2,
+            Join {
+                thread: 11,
+                ..first
+            },
+        );
+        assert_eq!(classify(&joins, 2, 2, 22), Some("duplicate"));
+        joins.get_mut(&2).unwrap().user = 55;
+        assert_eq!(classify(&joins, 2, 2, 22), Some("joined"));
+    }
+    #[test]
+    fn requires_ordered_join_and_snapshot() {
+        assert_eq!(parse(JOIN.as_bytes()), None);
+        assert_eq!(parse(format!("{READY}{JOIN}").as_bytes()), None);
+        assert_eq!(
+            parse(format!("{JOIN}{READY}").as_bytes()),
+            Some(Join {
+                thread: 0x1abc,
+                place: 123,
+                user: 456
+            })
+        );
+        assert_eq!(parse(format!("{JOIN}{READY}{JOIN}").as_bytes()), None);
+        assert_eq!(
+            parse(
+                format!("{JOIN}{READY}")
+                    .replace("userid:456", "userid:0")
+                    .as_bytes()
+            ),
+            None
+        );
+    }
+    #[test]
+    fn stale_join_is_invalid_after_exit() {
+        for msg in [
+            "Network] Disconnect reason: 276",
+            "SingleSurfaceApp] returnToLuaApp",
+            "SingleSurfaceApp] launchUGCGame",
+        ] {
+            assert_eq!(
+                parse(format!("{JOIN}{READY}2026-01-01T00:00:02Z,2,1,6 [FLog::{msg}\n").as_bytes()),
+                None
+            );
+        }
+    }
+    #[test]
+    #[ignore = "requires live players and LUNESTACK_TEST_PLACE"]
+    fn live_players() {
+        let place = std::env::var("LUNESTACK_TEST_PLACE")
+            .unwrap()
+            .parse()
+            .unwrap();
+        let players = scan().unwrap().players;
+        assert!(!players.is_empty());
+        for p in players {
+            assert_eq!(check(p.pid, p.window, place), Some("joined"))
+        }
+    }
+}
