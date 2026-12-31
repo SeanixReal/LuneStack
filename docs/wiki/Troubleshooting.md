@@ -41,4 +41,12 @@ Use the pencil to change the browser to Microsoft Edge. Sign in again there. A m
 
 Extract the full ZIP to a new folder and check the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Never download individual DLLs from third-party mirrors.
 
+## Anti-AFK
+
+In **Sessions**, turn on **Anti-AFK** to request one Space press every ten minutes in each eligible background game. Space can make your character jump or trigger another game action. Check the rules of the experience before using it. The switch resets on app restart. Launch queues suspend the timer.
+
+The counter reports Windows messages sent. Roblox can ignore them. The app skips the foreground window, players with child windows and sessions without a recent confirmed join in their log. A zero count means no messages were sent.
+
+This cannot handle verification, prevent automatic teleports or restore an account after a switch.
+
 [Wiki home](Home.md)
