@@ -53,3 +53,7 @@ flowchart LR
 | Live observation | The read-only detector matched five live players. Queue transitions were tested with simulated game joins. |
 
 The main entry points are [the Rust host](../src-tauri/src/main.rs), [window management](../src-tauri/src/desktop.rs), [storage and launch logic](../src-tauri/src/library.rs), [the UI](../src/main.tsx) and [the TypeScript state logic](../src/model.ts).
+
+## Live events
+
+The [Logs tab](wiki/Logs.md) polls live_events every two seconds while visible and unpaused. Its reader uses a separate in-memory cursor cache from Session alerts. The host matches player logs by creation time and Windows thread ownership. It keeps up to 100 event summaries per file and returns the newest 100 across matched players. Each entry contains a validated timestamp, a fixed event kind, a PID and a window handle. React adds the local session label. Leaving the tab requests cache cleanup.

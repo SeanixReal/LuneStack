@@ -22,7 +22,7 @@ Use [Performance](docs/wiki/Performance.md) to close new launch browsers automat
 
 Built-in profiles can [open Roblox automatically](docs/wiki/Launching-games.md#automatically-open-roblox). You can turn this off in **Games**.
 
-Turn on [Session alerts](docs/wiki/Troubleshooting.md#session-alerts) to catch disconnects and account changes and recover the affected profile.
+Open [Logs](docs/wiki/Logs.md) to see recent activity for each player. Turn on [Session alerts](docs/wiki/Troubleshooting.md#session-alerts) to catch disconnects and account changes and recover the affected profile.
 
 **Sessions** also has an optional [Anti-AFK switch](docs/wiki/Troubleshooting.md#anti-afk). It starts off and only targets background games.
 

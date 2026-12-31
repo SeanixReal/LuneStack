@@ -9,6 +9,7 @@ import {
   Users,
   Gamepad2,
   Gauge,
+  ScrollText,
   MemoryStick,
   Monitor,
   Square,
@@ -52,12 +53,14 @@ import {
   startQueue,
   waitForPlayer,
 } from "./model";
+import { Logs } from "./Logs";
 import "./style.css";
 const pages = [
   { name: "Sessions", icon: AppWindow },
   { name: "Accounts", icon: Users },
   { name: "Games", icon: Gamepad2 },
   { name: "Performance", icon: Gauge },
+  { name: "Logs", icon: ScrollText },
 ];
 const win = getCurrentWindow();
 const autoOpenKey = "automaticallyOpenRoblox";
@@ -1126,10 +1129,12 @@ function App() {
                   : page === 1
                     ? accounts.length +
                       (accounts.length === 1 ? " profile" : " profiles")
-                    : page === 3
-                      ? "Browser memory and frame rate"
-                      : games.length +
-                        (games.length === 1 ? " saved game" : " saved games")}
+                    : page === 4
+                      ? "Recent Roblox activity"
+                      : page === 3
+                        ? "Browser memory and frame rate"
+                        : games.length +
+                          (games.length === 1 ? " saved game" : " saved games")}
               </p>
             </div>
             {page === 0 ? (
@@ -1177,7 +1182,7 @@ function App() {
                   <X /> Close all
                 </button>
               </div>
-            ) : page === 3 ? null : (
+            ) : page >= 3 ? null : (
               <button
                 disabled={!!loadError}
                 className="primary"
@@ -1188,6 +1193,7 @@ function App() {
               </button>
             )}
           </header>
+          {page === 4 && <Logs rows={rows} accounts={accounts} />}
           {page === 3 && (
             <div className="performance">
               <section>

@@ -28,8 +28,30 @@ pub(crate) struct History {
     last: Option<Join>,
     challenge: bool,
     disconnected: bool,
+    pub(crate) events: std::collections::VecDeque<(String, u32, &'static str)>,
 }
 impl History {
+    fn record(&mut self, header: &str, thread: u32, kind: &'static str) {
+        let Some(t) = header.split_once(',').map(|v| v.0) else {
+            return;
+        };
+        let mask = b"0000-00-00T00:00:00.000Z";
+        if t.len() != mask.len()
+            || !t.bytes().zip(mask).all(|(a, &b)| {
+                if b == b'0' {
+                    a.is_ascii_digit()
+                } else {
+                    a == b
+                }
+            })
+        {
+            return;
+        }
+        if self.events.len() >= 100 {
+            self.events.pop_front();
+        }
+        self.events.push_back((t.to_owned(), thread, kind));
+    }
     pub(crate) fn alert(&self) -> Option<(u32, &'static str)> {
         let last = self.last?;
         if self.first? != last.user {
@@ -90,6 +112,14 @@ impl History {
                         .parse::<f64>()
                         .is_ok_and(|n| n.is_finite() && n >= 0.);
                 if let Some(join) = pending.filter(|_| ready) {
+                    let kind = if self.first.is_some_and(|id| id != join.user) {
+                        "changed"
+                    } else if self.first.is_some() {
+                        "rejoined"
+                    } else {
+                        "joined"
+                    };
+                    self.record(header, join.thread, kind);
                     self.first.get_or_insert(join.user);
                     self.last = Some(join);
                     self.challenge = false;
@@ -98,6 +128,11 @@ impl History {
             } else if msg.starts_with("Network] Client has been disconnected with reason:")
                 || msg.starts_with("Network] Lost connection with reason :")
             {
+                if !self.disconnected {
+                    if let Some(j) = self.last {
+                        self.record(header, j.thread, "disconnected");
+                    }
+                }
                 self.disconnected = true;
                 pending = None;
                 ready = false;
@@ -112,6 +147,15 @@ impl History {
                 if msg.to_ascii_lowercase().contains("challenge")
                     && (msg.contains("403") || msg.contains("required"))
                 {
+                    if !self.challenge {
+                        if let Some(t) = self
+                            .last
+                            .map(|j| j.thread)
+                            .or_else(|| u32::from_str_radix(thread, 16).ok())
+                        {
+                            self.record(header, t, "verification");
+                        }
+                    }
                     self.challenge = true;
                 }
                 pending = None;
@@ -283,6 +327,27 @@ mod tests {
         assert!(!h.ready);
         h.consume(connect.as_bytes()).unwrap();
         assert_eq!(h.alert(), None);
+    }
+    #[test]
+    fn log_events_keep_only_valid_timestamps_and_fixed_kinds() {
+        let mut h = History::default();
+        let game = format!("{JOIN}{READY}")
+            .replace("00Z", "00.000Z")
+            .replace("01Z", "01.000Z");
+        h.consume(game.as_bytes()).unwrap();
+        assert_eq!(
+            h.events[0],
+            ("2026-01-01T00:00:01.000Z".to_owned(), 0x1abc, "joined")
+        );
+        h.consume(game.replace("456", "789").as_bytes()).unwrap();
+        assert_eq!(h.events[1].2, "changed");
+        h.record("privateZ,1,1", 1, "verification");
+        assert_eq!(h.events.len(), 2);
+        for _ in 0..105 {
+            h.consume(game.as_bytes()).unwrap();
+        }
+        assert_eq!(h.events.len(), 100);
+        assert_eq!(h.events.back().unwrap().2, "rejoined");
     }
     #[test]
     fn account_switch_requires_a_completed_second_join() {

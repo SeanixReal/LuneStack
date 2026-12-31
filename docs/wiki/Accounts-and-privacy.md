@@ -30,3 +30,5 @@ The app preserves the existing `%LOCALAPPDATA%\OfflineMulti` folder. Labels and 
 LuneStack has no analytics service. Microsoft WebView2 may send diagnostics, even for local content. Roblox pages and the game use the network. The dashboard never requests a password, cookie or verification code.
 
 [Wiki home](Home.md)
+
+The [Logs tab](Logs.md) shows local labels and event summaries. Keep raw Roblox logs private.
