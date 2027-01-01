@@ -702,8 +702,56 @@ function App() {
         submit: begin,
       });
   }
+  async function offerBackground(afterClose = false) {
+    const targets =
+      await invoke<{ pid: number; created: string }[]>("background_targets");
+    if (!targets.length) {
+      if (!afterClose)
+        notify(
+          "No windowless Roblox players found. Check for a startup screen or dialog.",
+        );
+      await refresh();
+      return;
+    }
+    ask({
+      title: "End background Roblox players?",
+      body: (
+        <>
+          <p>
+            RobloxPlayerBeta.exe · PID {targets.map((t) => t.pid).join(", ")}
+          </p>
+          Force closing can interrupt startup or shutdown. Players with visible
+          windows are skipped.
+        </>
+      ),
+      danger: true,
+      action:
+        targets.length === 1
+          ? "End 1 process"
+          : "End " + targets.length + " processes",
+      busyAction: "Ending…",
+      submit: async () => {
+        const count = await invoke<number>("end_background", { targets });
+        await refresh();
+        notify(
+          "Ended " +
+            count +
+            " of " +
+            targets.length +
+            " background players." +
+            (count < targets.length
+              ? " Some changed, exited or couldn’t be closed."
+              : ""),
+        );
+      },
+    });
+  }
   function closeAll() {
-    if (!rows.length || remaining || scanError) return;
+    if (remaining || scanError) return;
+    if (!rows.length) {
+      void offerBackground().catch(fail);
+      return;
+    }
     const count = rows.length;
     ask({
       title:
@@ -731,6 +779,8 @@ function App() {
                   count +
                   (count === 1 ? " Roblox window." : " Roblox windows."),
           );
+          if (!left && (await invoke<Snapshot>("snapshot")).background.length)
+            await offerBackground(true);
         } finally {
           await refresh();
         }
@@ -1214,7 +1264,7 @@ function App() {
                 </div>
               );
             })}
-          {bg.length > 0 && !active && (
+          {bg.length > 0 && (!active || !rows.length) && (
             <div className="warning">
               <AlertTriangle />
               Roblox is running in the background (PID {bg.join(", ")}).
@@ -1331,7 +1381,9 @@ function App() {
                 </button>
                 <button
                   className="close-all"
-                  disabled={!rows.length || !!remaining || !!scanError}
+                  disabled={
+                    (!rows.length && !bg.length) || !!remaining || !!scanError
+                  }
                   onClick={closeAll}
                 >
                   <X /> Close all
@@ -1535,11 +1587,9 @@ function App() {
           {page === 0 &&
             (!rows.length ? (
               empty(
-                bg.length && !active
-                  ? "Roblox is still running"
-                  : "No open sessions",
-                bg.length && !active
-                  ? "The game window closed. Start multi-instance mode to wait for Roblox to finish closing."
+                bg.length ? "Roblox is still running" : "No open sessions",
+                bg.length
+                  ? "Close all lets you review background players before ending them."
                   : "Open Roblox to see your sessions here.",
                 bg.length && !active
                   ? "Start multi-instance mode"
@@ -1923,7 +1973,13 @@ function App() {
           </button>
         </div>
       )}
-      {modal && <Modal prompt={modal} close={() => ask(null)} />}
+      {modal && (
+        <Modal
+          key={modal.title}
+          prompt={modal}
+          close={() => ask((current) => (current === modal ? null : current))}
+        />
+      )}
     </div>
   );
 }

@@ -23,7 +23,7 @@ pub struct Player {
 #[derive(Default, Serialize)]
 pub struct Snapshot {
     pub(crate) players: Vec<Player>,
-    background: Vec<u32>,
+    pub(crate) background: Vec<u32>,
     active: bool,
 }
 struct Scan {

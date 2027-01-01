@@ -121,8 +121,14 @@ try {
           window.keys.push(args);
           return;
         }
+        if (name === "background_targets" && window.residual)
+          return [{ pid: 654, created: "987" }];
         if (name === "snapshot")
-          return { players: [...players], background: [], active };
+          return {
+            players: [...players],
+            background: window.residual ? [654] : [],
+            active,
+          };
         if (name === "control" && args.action === "close") {
           const i = players.findIndex(
             (p) => p.pid === args.pid && p.window === args.window,
@@ -459,7 +465,15 @@ try {
   await click("Cancel queue");
   await page.getByRole("button", { name: /Sessions 5/ }).waitFor();
   await click("Close all");
+  await page.evaluate(() => {
+    window.residual = true;
+  });
   await click("Close 5 windows");
+  await page.getByText(/RobloxPlayerBeta.exe · PID 654/).waitFor();
+  await page.evaluate(() => {
+    window.residual = false;
+  });
+  await click("Cancel");
   await page.getByText("No open sessions").waitFor();
   assert.deepEqual(
     await page.evaluate(() => window.closedPlayers),
@@ -486,6 +500,12 @@ try {
           background: window.attempts < 3 ? [321] : [],
           active: window.attempts === 3,
         };
+      if (name === "background_targets")
+        return [{ pid: 321, created: "123456" }];
+      if (name === "end_background") {
+        window.confirmedTargets = args.targets;
+        return 1;
+      }
       if (name === "set_mode" && args.enabled) {
         if (++window.attempts < 3)
           throw "Roblox is still running in the background (PID 321). Wait for it to exit, then retry.";
@@ -497,6 +517,16 @@ try {
   await page
     .getByRole("heading", { name: "Roblox is still running" })
     .waitFor();
+  await click("Close all");
+  await page.getByText(/RobloxPlayerBeta.exe · PID 321/).waitFor();
+  await click("Cancel");
+  assert.equal(await page.evaluate(() => window.confirmedTargets), undefined);
+  await click("Close all");
+  await click("End 1 process");
+  await page.waitForFunction(() => !!window.confirmedTargets);
+  assert.deepEqual(await page.evaluate(() => window.confirmedTargets), [
+    { pid: 321, created: "123456" },
+  ]);
   const startWaiting = async () => {
     await click("Start multi-instance mode");
     await page
