@@ -51,6 +51,8 @@ Roblox can replace a window after a reconnect. An old process ID cannot identify
 
 ## Cannot reserve both locks
 
+A closed game window can leave a background Roblox process holding the locks. Choose **Start multi-instance mode** and confirm **Start**. If a background player blocks startup, the dialog retries every three seconds. Choose **Cancel** to stop waiting. If Roblox stays stuck, cancel the wait and select **Sessions → Close all**. Check the process IDs before confirming. This ends the listed background players even if they are still starting or shutting down. Then start multi-instance mode again.
+
 Finish your game and exit Roblox normally. Closing a window can leave a process running briefly. Wait for it to finish and close other helpers before retrying. If you want to keep playing, leave multi-instance mode off.
 
 ## The launch queue stopped
