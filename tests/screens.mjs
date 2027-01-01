@@ -57,6 +57,7 @@ try {
     window.finishedLaunches = [];
     window.playClicks = [];
     window.keys = [];
+    window.focusCalls = [];
     const repeat = window.setInterval.bind(window);
     window.setInterval = (fn, ms, ...args) =>
       repeat(fn, ms === 600000 ? 100 : ms, ...args);
@@ -111,6 +112,10 @@ try {
           return args.enabled
             ? [{ ...players[4], reason: window.alertType || "changed" }]
             : [];
+        if (name === "focus_space") {
+          window.focusCalls.push(args.players);
+          return [1, ""];
+        }
         if (name === "playing_windows") return [players[0]];
         if (name === "control" && args.action === "space") {
           window.keys.push(args);
@@ -212,6 +217,20 @@ try {
   );
   await page.waitForTimeout(250);
   assert.deepEqual(await page.evaluate(() => window.keys), sent);
+  await idle.check();
+  const focusMode = page.getByRole("switch", { name: "Focus mode" });
+  assert.equal(await focusMode.isChecked(), false);
+  await focusMode.check();
+  await page.waitForFunction(() => window.focusCalls.length === 1);
+  assert.deepEqual(await page.evaluate(() => window.focusCalls), [
+    [[14160, 6001]],
+  ]);
+  await page.getByText(/Last check: 1 sent/).waitFor();
+  await shot("focus-mode");
+  await idle.uncheck();
+  await idle.check();
+  assert.equal(await focusMode.isChecked(), false);
+  await idle.uncheck();
   await page.setViewportSize({ width: 760, height: 540 });
   await shot("sessions-compact");
   await page.setViewportSize({ width: 1120, height: 760 });

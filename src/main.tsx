@@ -355,19 +355,31 @@ function App() {
     };
   }, [watch]);
   const [antiAfk, setAntiAfk] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
   const [afkResult, setAfkResult] = useState("");
+  const immediate = useRef(false);
   useEffect(() => {
     if (!antiAfk || remaining) return;
     let cancelled = false;
-    const timer = window.setInterval(
-      async () => {
-        const players = await invoke<Snapshot["players"]>(
-          "playing_windows",
-        ).catch(() => []);
-        let sent = 0;
-        for (const { pid, window: handle } of players) {
+    async function check() {
+      const players = await invoke<Snapshot["players"]>(
+        "playing_windows",
+      ).catch(() => []);
+      if (cancelled) return;
+      const candidates = players.filter((p) => !blocked.current.has(key(p)));
+      let sent = 0,
+        reason = "";
+      if (focusMode) {
+        try {
+          [sent, reason] = await invoke<[number, string]>("focus_space", {
+            players: candidates.map((p) => [p.pid, p.window]),
+          });
+        } catch {
+          reason = "Focus mode unavailable";
+        }
+      } else {
+        for (const { pid, window: handle } of candidates) {
           if (cancelled) return;
-          if (blocked.current.has(pid + "-" + handle)) continue;
           if (
             await invoke("control", {
               pid,
@@ -380,15 +392,26 @@ function App() {
           )
             sent++;
         }
-        if (!cancelled) setAfkResult("Last check: " + sent + " sent");
-      },
-      10 * 60 * 1000,
-    );
+      }
+      if (!cancelled)
+        setAfkResult(
+          "Last check: " + sent + " sent" + (reason ? " · " + reason : ""),
+        );
+    }
+    const first =
+      focusMode && immediate.current
+        ? window.setTimeout(() => {
+            immediate.current = false;
+            void check();
+          }, 350)
+        : undefined;
+    const timer = window.setInterval(check, (focusMode ? 15 : 10) * 60 * 1000);
     return () => {
       cancelled = true;
+      window.clearTimeout(first);
       window.clearInterval(timer);
     };
-  }, [antiAfk, remaining]);
+  }, [antiAfk, remaining, focusMode]);
   const [paused, setPaused] = useState(false);
   const [background, setBackground] = useState(() => {
     try {
@@ -1449,18 +1472,43 @@ function App() {
                 checked={antiAfk}
                 onChange={(e) => {
                   setAntiAfk(e.currentTarget.checked);
+                  setFocusMode(false);
+                  immediate.current = false;
                   setAfkResult("");
                 }}
               />
               Anti-AFK{" "}
               <small>
-                Space every 10 min in background games
+                {focusMode
+                  ? "Focus every 15 min"
+                  : "Space every 10 min in background games"}
                 {antiAfk &&
                   (remaining
                     ? " / Paused during launch"
                     : afkResult
                       ? " / " + afkResult
                       : "")}
+              </small>
+            </label>
+          )}
+          {page === 0 && antiAfk && (
+            <label className="auto-open">
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Focus mode"
+                checked={focusMode}
+                disabled={!!remaining}
+                onChange={(e) => {
+                  immediate.current = e.currentTarget.checked;
+                  setFocusMode(e.currentTarget.checked);
+                  setAfkResult("");
+                }}
+              />
+              Focus mode{" "}
+              <small>
+                Switch to each game now and every 15 min, press Space, then
+                switch back
               </small>
             </label>
           )}
