@@ -6,7 +6,7 @@ Download the Windows x64 ZIP from [Releases](https://github.com/SeanixReal/LuneS
 
 Open **Sessions**. The pencil gives a window a temporary nickname. **Focus** brings it forward. **Minimize** and **Restore** control its visibility. With at least two windows, choose **Grid**, **Side by side** or **Stacked** and use **Tile all**. Window management works with multi-instance mode off.
 
-**Close all** disconnects every listed Roblox window, including minimized ones. Confirm the count first. If Roblox returns to Home, LuneStack asks the same window to close once more. It leaves new windows, browser profiles and background processes alone. Finish or cancel any launch queue first.
+**Close all** disconnects every listed Roblox window, including minimized ones. Confirm the count first. If Roblox returns to Home, LuneStack asks the same window to close once more. If background players remain, a second dialog lists their process IDs. Choose **End** to force-close only the listed windowless players, or **Cancel** to let them finish. Force closing can interrupt startup or shutdown. You can also use **Close all** with zero windows. Browser profiles stay open. Finish or cancel any launch queue first.
 
 ![Sessions at the minimum window size](../sessions-compact.png)
 
