@@ -33,6 +33,7 @@ fn main() {
             open_nvidia_panel,
             joins::join_status,
             monitor::session_alerts,
+            monitor::reconnect_player,
             monitor::live_events,
             joins::playing_windows,
             set_mode,
@@ -64,6 +65,7 @@ fn main() {
         )
         .manage(Mode::default())
         .manage(std::sync::Arc::new(monitor::LogWatch::default()))
+        .manage(monitor::RetryUser::default())
         .manage(std::sync::Arc::new(monitor::Watch::default()))
         .manage(auto_open::Pending::default())
         .manage(Store::new(root))

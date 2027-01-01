@@ -28,6 +28,8 @@ pub(crate) struct History {
     last: Option<Join>,
     challenge: bool,
     disconnected: bool,
+    network_loss: bool,
+    in_game: bool,
     pub(crate) events: std::collections::VecDeque<(String, u32, &'static str)>,
 }
 impl History {
@@ -51,6 +53,16 @@ impl History {
             self.events.pop_front();
         }
         self.events.push_back((t.to_owned(), thread, kind));
+    }
+    pub(crate) fn observed(&self) -> Option<(u32, u64, u64, bool, bool)> {
+        let last = self.last?;
+        Some((
+            last.thread,
+            last.user,
+            last.place,
+            self.network_loss && self.alert().is_some_and(|a| a.1 == "disconnected"),
+            self.ready && self.alert().is_none(),
+        ))
     }
     pub(crate) fn alert(&self) -> Option<(u32, &'static str)> {
         let last = self.last?;
@@ -97,6 +109,8 @@ impl History {
                         .ok()
                         .filter(|v| *v != 0)
                 };
+                self.in_game = false;
+                self.network_loss = false;
                 pending = Some(Join {
                     thread: u32::from_str_radix(thread, 16).ok()?,
                     place: number("placeid:")?,
@@ -123,7 +137,9 @@ impl History {
                     self.first.get_or_insert(join.user);
                     self.last = Some(join);
                     self.challenge = false;
+                    self.in_game = true;
                     self.disconnected = false;
+                    self.network_loss = false;
                 }
             } else if msg.starts_with("Network] Client has been disconnected with reason:")
                 || msg.starts_with("Network] Lost connection with reason :")
@@ -133,6 +149,18 @@ impl History {
                         self.record(header, j.thread, "disconnected");
                     }
                 }
+                let loss = msg
+                    .trim_end()
+                    .ends_with("reason: Lost connection to the game server, please reconnect")
+                    || msg
+                        .trim_end()
+                        .ends_with("reason : Lost connection to the game server, please reconnect");
+                self.network_loss = loss
+                    && (if self.disconnected {
+                        self.network_loss
+                    } else {
+                        self.in_game
+                    });
                 self.disconnected = true;
                 pending = None;
                 ready = false;
@@ -144,6 +172,13 @@ impl History {
                 || msg.to_ascii_lowercase().contains("challenge")
                     && (msg.contains("403") || msg.contains("required"))
             {
+                if msg.starts_with("SingleSurfaceApp]")
+                    || msg.starts_with("Output] ! Joining game ")
+                    || msg.to_ascii_lowercase().contains("challenge")
+                {
+                    self.in_game = false;
+                    self.network_loss = false;
+                }
                 if msg.to_ascii_lowercase().contains("challenge")
                     && (msg.contains("403") || msg.contains("required"))
                 {
@@ -313,6 +348,42 @@ mod tests {
         for player in candidates {
             println!("Joined player PID {}", player.pid);
         }
+    }
+    #[test]
+    fn only_confirmed_network_loss_is_retryable() {
+        let connect = format!("{JOIN}{READY}");
+        let loss="2026-01-01T00:00:04Z,4,1,6 [FLog::Network] Disconnect from server\n2026-01-01T00:00:04Z,4,1,6 [FLog::Network] Lost connection with reason : Lost connection to the game server, please reconnect\n";
+        for (after, expected) in [
+            ("", true),
+            (loss, true),
+            (
+                "2026-01-01T00:00:05Z,4,1,6 [FLog::SingleSurfaceApp] leaveUGCGame\n",
+                false,
+            ),
+            (
+                "2026-01-01T00:00:05Z,4,1,6 [FLog::Network] challenge required\n",
+                false,
+            ),
+            (&connect[..], false),
+        ] {
+            let mut h = History::default();
+            h.consume(format!("{connect}{loss}{after}").as_bytes())
+                .unwrap();
+            assert_eq!(h.observed().unwrap().3, expected);
+        }
+        let mut h = History::default();
+        h.consume(
+            format!(
+                "{connect}{}",
+                loss.replace(
+                    "Lost connection to the game server, please reconnect",
+                    "Same account launched"
+                )
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+        assert!(!h.observed().unwrap().3);
     }
     #[test]
     fn disconnect_alert_clears_on_successful_rejoin() {

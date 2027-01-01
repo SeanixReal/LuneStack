@@ -55,6 +55,7 @@ pub struct Alert {
     pid: u32,
     window: usize,
     reason: &'static str,
+    retry: bool,
 }
 
 #[derive(Default)]
@@ -66,10 +67,24 @@ pub struct LogEvent {
     window: usize,
     kind: &'static str,
 }
-fn inspect(watch: &Watch) -> Option<Vec<Alert>> {
-    poll(watch, None)
+#[derive(Default)]
+pub struct RetryUser(Mutex<Option<u64>>);
+struct Observation {
+    pid: u32,
+    window: usize,
+    user: u64,
+    place: u64,
+    retry: bool,
+    ready: bool,
 }
-fn poll(watch: &Watch, mut events: Option<&mut Vec<LogEvent>>) -> Option<Vec<Alert>> {
+fn inspect(watch: &Watch) -> Option<Vec<Alert>> {
+    poll(watch, None, &mut Vec::new())
+}
+fn poll(
+    watch: &Watch,
+    mut events: Option<&mut Vec<LogEvent>>,
+    observations: &mut Vec<Observation>,
+) -> Option<Vec<Alert>> {
     let players = scan().ok()?.players;
     let starts: HashMap<_, _> = players
         .iter()
@@ -127,7 +142,7 @@ fn poll(watch: &Watch, mut events: Option<&mut Vec<LogEvent>>) -> Option<Vec<Ale
             }
             continue;
         }
-        let Some((thread, reason)) = cursor.history.alert() else {
+        let Some((thread, user, place, retry, ready)) = cursor.history.observed() else {
             continue;
         };
         let Some(pid) = owner(thread) else { continue };
@@ -135,7 +150,19 @@ fn poll(watch: &Watch, mut events: Option<&mut Vec<LogEvent>>) -> Option<Vec<Ale
             continue;
         }
         if let Some(p) = players.iter().find(|p| p.pid == pid) {
+            observations.push(Observation {
+                pid,
+                window: p.window,
+                user,
+                place,
+                retry,
+                ready,
+            });
+            let Some((_, reason)) = cursor.history.alert() else {
+                continue;
+            };
             alerts.push(Alert {
+                retry,
                 pid,
                 window: p.window,
                 reason,
@@ -152,6 +179,9 @@ pub async fn session_alerts(app: tauri::AppHandle, enabled: bool) -> Vec<Alert> 
     let state = app.state::<std::sync::Arc<Watch>>().inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         if !enabled {
+            if let Ok(mut saved) = app.state::<RetryUser>().0.lock() {
+                *saved = None;
+            }
             if let Ok(mut cache) = state.0.lock() {
                 cache.clear();
             }
@@ -170,7 +200,7 @@ pub async fn live_events(app: tauri::AppHandle, enabled: bool) -> crate::Result<
     tauri::async_runtime::spawn_blocking(move || {
         let mut events = Vec::new();
         if enabled {
-            poll(&state.0, Some(&mut events)).ok_or("Roblox logs unavailable")?;
+            poll(&state.0, Some(&mut events), &mut Vec::new()).ok_or("Roblox logs unavailable")?;
             events.sort_by(|a, b| b.time.cmp(&a.time));
             events.truncate(100);
         } else if let Ok(mut cache) = state.0 .0.lock() {
@@ -181,6 +211,55 @@ pub async fn live_events(app: tauri::AppHandle, enabled: bool) -> crate::Result<
     .await
     .map_err(|_| "Log reader stopped")?
 }
+#[tauri::command]
+pub async fn reconnect_player(
+    app: tauri::AppHandle,
+    pid: u32,
+    window: usize,
+    game: String,
+    verify: bool,
+) -> crate::Result<&'static str> {
+    use tauri::Manager;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<std::sync::Arc<Watch>>();
+        let saved = app.state::<RetryUser>();
+        let mut sessions = Vec::new();
+        poll(&state, None, &mut sessions).ok_or("Cannot check player logs.")?;
+        let mut matches = sessions
+            .iter()
+            .filter(|p| p.pid == pid && p.window == window);
+        let Some(p) = matches.next() else {
+            return Ok("waiting");
+        };
+        if matches.next().is_some()
+            || sessions
+                .iter()
+                .any(|other| other.pid != pid && other.user == p.user)
+        {
+            return Ok("conflict");
+        }
+        let mut expected = saved.0.lock().map_err(|_| "Recovery unavailable.")?;
+        if verify {
+            return Ok(
+                if *expected != Some(p.user) || p.place.to_string() != game {
+                    "conflict"
+                } else if p.ready {
+                    "joined"
+                } else {
+                    "waiting"
+                },
+            );
+        }
+        if !p.retry || p.place.to_string() != game {
+            return Ok("cancelled");
+        }
+        crate::desktop::control(pid, window, "close")?;
+        *expected = Some(p.user);
+        Ok("closing")
+    })
+    .await
+    .map_err(|_| "Recovery interrupted.")?
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,11 +267,11 @@ mod tests {
     #[ignore = "read-only local player inspection"]
     fn live_alerts() {
         let state = Watch::default();
-        for _ in 0..6 {
+        for _ in 0..16 {
             inspect(&state).unwrap();
         }
         let mut events = Vec::new();
-        poll(&state, Some(&mut events)).unwrap();
+        poll(&state, Some(&mut events), &mut Vec::new()).unwrap();
         println!("{} local events", events.len());
         for alert in inspect(&state).unwrap() {
             println!("PID {} {}", alert.pid, alert.reason)

@@ -41,6 +41,7 @@ import {
   initials,
   reconcile,
   markRequest,
+  retryTarget,
   editSession,
   existingRequest,
   recoveryTargets,
@@ -302,6 +303,11 @@ function App() {
     [scanError, scanFailed] = useState("");
   const [modal, ask] = useState<Prompt | null>(null),
     [remaining, setRemaining] = useState(0);
+  const [retryOn, setRetryOn] = useState(false);
+  const [closingRetry, setClosingRetry] = useState("");
+  const previousLoss = useRef(new Set<string>());
+  const onLoss = useRef((_loss: Set<string>) => {});
+  const recovering = useRef(false);
   const [watch, setWatch] = useState(false);
   const [alerts, setAlerts] = useState<Record<string, string>>({});
   const blocked = useRef(new Set<string>());
@@ -310,13 +316,15 @@ function App() {
     let timer: number;
     if (!watch) {
       setAlerts({});
+      setRetryOn(false);
+      previousLoss.current.clear();
       blocked.current.clear();
       return;
     }
     async function inspect() {
       try {
         const notices = await invoke<
-          (Snapshot["players"][number] & { reason: string })[]
+          (Snapshot["players"][number] & { reason: string; retry?: boolean })[]
         >("session_alerts", { enabled: true });
         if (stopped) return;
         const current = Object.fromEntries(
@@ -324,6 +332,13 @@ function App() {
         );
         blocked.current = new Set(Object.keys(current));
         setAlerts(current);
+        onLoss.current(
+          new Set(
+            notices
+              .filter((p) => p.retry && p.reason === "disconnected")
+              .map(key),
+          ),
+        );
       } catch {
         if (!stopped) {
           notify("Session alerts unavailable.");
@@ -798,6 +813,65 @@ function App() {
         beginLaunch(list, destination, needsMode, active, form.has("advance")),
     });
   }
+  onLoss.current = (loss) => {
+    const previous = previousLoss.current;
+    previousLoss.current = new Set();
+    if (
+      !retryOn ||
+      !autoOpen ||
+      !watch ||
+      !active ||
+      remaining ||
+      modal ||
+      scanError ||
+      loadError ||
+      recovering.current
+    )
+      return;
+    previousLoss.current = loss;
+    const target = retryTarget(rows, lib, previous, loss);
+    if (!target) return;
+    previousLoss.current = new Set();
+    recovering.current = true;
+    const { row, account, game } = target;
+    setClosingRetry(account.label);
+    void (async () => {
+      const before = await invoke<Snapshot>("snapshot");
+      if (!before.active || !sameWindows(rows, before.players))
+        throw Error("Players changed. Check Sessions.");
+      let closed = false;
+      const keep = await closeForRecovery(
+        before.players,
+        [row],
+        async (p) => {
+          const state = await invoke<string>("reconnect_player", {
+            pid: p.pid,
+            window: p.window,
+            game: game.id,
+            verify: false,
+          });
+          if (state !== "closing")
+            throw Error(
+              "Couldn’t confirm a network drop for " +
+                account.label +
+                ". Check Sessions.",
+            );
+          closed = true;
+        },
+        async () => (await invoke<Snapshot>("snapshot")).players,
+      );
+      if (!closed) throw Error("Player closed. Check Sessions.");
+      await beginLaunch([account], game, true, true, false, keep, true);
+    })()
+      .catch((e) => {
+        setRetryOn(false);
+        status("Auto-reconnect stopped. " + String(e));
+      })
+      .finally(() => {
+        recovering.current = false;
+        setClosingRetry("");
+      });
+  };
   async function beginLaunch(
     list: Account[],
     destination: Game,
@@ -805,6 +879,7 @@ function App() {
     expectedActive: boolean,
     advance: boolean,
     keep?: Snapshot["players"],
+    retry = false,
   ) {
     const initial = await invoke<Snapshot>("snapshot");
     if (keep && !sameWindows(keep, initial.players))
@@ -878,7 +953,34 @@ function App() {
         }
         if (found && !abort.signal.aborted) {
           expected = [...snapshot.players, found];
-          setRows((prev) => markRequest(prev, found, a.id));
+          setRows((prev) =>
+            markRequest(prev, found, a.id, retry ? undefined : destination.id),
+          );
+          if (retry) {
+            status("Checking " + a.label + " after reconnect");
+            for (let i = 0; i < 60; i++) {
+              await new Promise((resolve) => setTimeout(resolve, 2000));
+              if (abort.signal.aborted) return;
+              if (isPaused()) continue;
+              const result = await invoke<string>("reconnect_player", {
+                pid: found.pid,
+                window: found.window,
+                game: destination.id,
+                verify: true,
+              });
+              if (abort.signal.aborted) return;
+              if (result === "conflict")
+                throw Error("Account or game changed. Check Roblox.");
+              if (result === "joined") {
+                status(a.label + " reconnected.");
+                return;
+              }
+            }
+            throw Error(
+              "Couldn’t verify the rejoin. Check Roblox for sign-in or verification.",
+            );
+          }
+
           if (a !== list[list.length - 1]) {
             if (advance) {
               manualCheck.current = false;
@@ -923,7 +1025,10 @@ function App() {
         }
       },
       progress,
-      (err) => status("Launch stopped. " + err),
+      (err) => {
+        if (retry) setRetryOn(false);
+        status("Launch stopped. " + err);
+      },
       isPaused,
     );
     cancel.current = () => {
@@ -1003,6 +1108,11 @@ function App() {
         </div>
       </aside>
       <div className="content">
+        {closingRetry && (
+          <div role="status" className="warning">
+            Reconnecting {closingRetry}…
+          </div>
+        )}
         <div className="bar" data-tauri-drag-region>
           <button title="Minimize app" onClick={() => win.minimize()}>
             <Minus />
@@ -1017,7 +1127,7 @@ function App() {
             <X />
           </button>
         </div>
-        <main>
+        <main inert={!!closingRetry}>
           {(loadError || scanError) && (
             <div className="warning" role="alert">
               {loadError || scanError}
@@ -1048,7 +1158,9 @@ function App() {
                           : "Verification requested"}
                     </strong>
                     <br />
-                    Check the username before rejoining. Avoid Reconnect.
+                    {retryOn && previousLoss.current.has(key(s)) && s.launchGame
+                      ? "Checking the connection. Turn off Auto-reconnect to cancel."
+                      : "Check the username before rejoining. Avoid Reconnect."}
                   </span>
                   <button
                     disabled={!!remaining}
@@ -1278,6 +1390,7 @@ function App() {
                   try {
                     localStorage.setItem(autoOpenKey, enabled ? "on" : "off");
                     setAutoOpen(enabled);
+                    if (!enabled) setRetryOn(false);
                   } catch {
                     notify("Couldn't save the launch setting.");
                   }
@@ -1294,11 +1407,33 @@ function App() {
                 role="switch"
                 aria-label="Session alerts"
                 checked={watch}
+                disabled={retryOn && !!remaining}
                 onChange={(e) => setWatch(e.currentTarget.checked)}
               />
               Session alerts{" "}
               <small>
                 Watch for disconnects, verification and account changes
+              </small>
+            </label>
+          )}
+          {page === 0 && watch && (
+            <label className="auto-open">
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Auto-reconnect"
+                checked={retryOn}
+                disabled={!autoOpen || !!remaining}
+                onChange={(e) => {
+                  previousLoss.current.clear();
+                  setRetryOn(e.currentTarget.checked);
+                }}
+              />
+              Auto-reconnect{" "}
+              <small>
+                {autoOpen
+                  ? "Close and relaunch once after a network drop · Built-in profiles only"
+                  : "Enable Automatically open Roblox in Games first"}
               </small>
             </label>
           )}

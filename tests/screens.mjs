@@ -92,6 +92,21 @@ try {
             raw: "private test string",
           }));
         }
+        if (name === "reconnect_player") {
+          if (args.verify) {
+            window.verifiedRetry = args.pid;
+            return "joined";
+          }
+          const i = players.findIndex(
+            (p) => p.pid === args.pid && p.window === args.window,
+          );
+          if (i < 0 || !window.networkDrop) return "cancelled";
+          window.closedPlayers.push(players.splice(i, 1)[0].pid);
+          window.networkDrop = false;
+          return "closing";
+        }
+        if (name === "session_alerts" && args.enabled && window.networkDrop)
+          return [{ ...players[4], reason: "disconnected", retry: true }];
         if (name === "session_alerts")
           return args.enabled
             ? [{ ...players[4], reason: window.alertType || "changed" }]
@@ -374,6 +389,28 @@ try {
   ]);
   await click("Cancel queue");
   await page.waitForFunction(() => window.finishedLaunches.includes(3));
+  await page.evaluate(() => {
+    window.networkDrop = true;
+  });
+  await monitor.check();
+  const retry = page.getByRole("switch", { name: "Auto-reconnect" });
+  assert.equal(await retry.isChecked(), false);
+  await retry.check();
+  await page.getByText(/Blue Moon \/ Disconnected/).waitFor();
+  await page.getByText(/Blue Moon reconnected/).waitFor({ timeout: 42000 });
+  assert.deepEqual(
+    await page.evaluate(() => window.closedPlayers),
+    [30001, 30002, 30003],
+  );
+  assert.deepEqual(await page.evaluate(() => window.requests[5]), {
+    id: "0",
+    game: "13000",
+    play: true,
+    background: true,
+    autoOpenId: 4,
+  });
+  assert.ok(await page.evaluate(() => window.verifiedRetry > 30004));
+  await monitor.uncheck();
   await page.getByRole("button", { name: /Games 4/ }).click();
   await automatic.uncheck();
   await page.reload();

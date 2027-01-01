@@ -57,3 +57,7 @@ The main entry points are [the Rust host](../src-tauri/src/main.rs), [window man
 ## Live events
 
 The [Logs tab](wiki/Logs.md) polls live_events every two seconds while visible and unpaused. Its reader uses a separate in-memory cursor cache from Session alerts. The host matches player logs by creation time and Windows thread ownership. It keeps up to 100 event summaries per file and returns the newest 100 across matched players. Each entry contains a validated timestamp, a fixed event kind, a PID and a window handle. React adds the local session label. Leaving the tab requests cache cleanup.
+
+## Network recovery
+
+The dashboard keeps the launch profile and game in memory for each manually launched player. Two matching alerts trigger a fresh check of the window and log. Only a known network-loss reason qualifies. Rust retains the previous user ID in memory to compare the replacement player and returns a status to the dashboard. A replacement does not inherit the retry. See [Auto-reconnect](wiki/Troubleshooting.md#auto-reconnect).
