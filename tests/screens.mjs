@@ -476,6 +476,42 @@ try {
   });
   await page.getByText("No open sessions").waitFor();
   await shot("empty");
+  await page.evaluate(() => {
+    const prev = window.__TAURI_INTERNALS__.invoke;
+    window.attempts = 0;
+    window.__TAURI_INTERNALS__.invoke = async (name, args) => {
+      if (name === "snapshot")
+        return {
+          players: [],
+          background: window.attempts < 3 ? [321] : [],
+          active: window.attempts === 3,
+        };
+      if (name === "set_mode" && args.enabled) {
+        if (++window.attempts < 3)
+          throw "Roblox is still running in the background (PID 321). Wait for it to exit, then retry.";
+        return;
+      }
+      return prev(name, args);
+    };
+  });
+  await page
+    .getByRole("heading", { name: "Roblox is still running" })
+    .waitFor();
+  const startWaiting = async () => {
+    await click("Start multi-instance mode");
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Start", exact: true })
+      .click();
+    await page.getByText(/Retrying every 3 seconds/).waitFor();
+  };
+  await startWaiting();
+  await click("Cancel");
+  await page.waitForTimeout(3300);
+  assert.equal(await page.evaluate(() => window.attempts), 1);
+  await startWaiting();
+  await button("Stop").waitFor({ timeout: 8000 });
+  assert.equal(await page.evaluate(() => window.attempts), 3);
   assert.deepEqual(errors, []);
   console.log(
     "Profile checks, selected launches, batch recovery, pause/resume and session controls passed",

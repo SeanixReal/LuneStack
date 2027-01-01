@@ -77,6 +77,7 @@ type Prompt = {
   body?: ReactNode;
   action: string;
   busyAction?: string;
+  retryBackground?: boolean;
   danger?: boolean;
   preview?: (form: FormData) => Promise<void>;
   fields?: {
@@ -98,6 +99,17 @@ function Modal({ prompt, close }: { prompt: Prompt; close: () => void }) {
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
+  const waiting =
+    prompt.retryBackground &&
+    error.startsWith("Roblox is still running in the background (PID ");
+  useEffect(() => {
+    if (!waiting || busy) return;
+    const timer = window.setTimeout(
+      () => dialog.current?.querySelector("form")?.requestSubmit(),
+      3000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [busy, waiting]);
   return (
     <dialog
       ref={dialog}
@@ -159,7 +171,14 @@ function Modal({ prompt, close }: { prompt: Prompt; close: () => void }) {
             )}
           </label>
         ))}
-        {error && <p role="alert">{error}</p>}
+        {waiting ? (
+          <p role="status">
+            Roblox is still running without a game window. Retrying every 3
+            seconds until it releases the locks. Cancel to stop waiting.
+          </p>
+        ) : (
+          error && <p role="alert">{error}</p>
+        )}
         <footer>
           {prompt.preview && (
             <button
@@ -645,6 +664,7 @@ function App() {
       body: active
         ? "Other Roblox windows may close."
         : "Close Roblox first. Using multiple instances may put your account at risk.",
+      retryBackground: !active,
       action: active ? "Stop" : "Start",
       danger: active,
       submit: async () => {
@@ -1197,7 +1217,7 @@ function App() {
           {bg.length > 0 && !active && (
             <div className="warning">
               <AlertTriangle />
-              Waiting for Roblox to close (PID {bg.join(", ")}).
+              Roblox is running in the background (PID {bg.join(", ")}).
             </div>
           )}
           {launchStatus && !remaining && (
@@ -1515,10 +1535,16 @@ function App() {
           {page === 0 &&
             (!rows.length ? (
               empty(
-                "No open sessions",
-                "Open Roblox to see your sessions here.",
-                "View accounts",
-                () => go(1),
+                bg.length && !active
+                  ? "Roblox is still running"
+                  : "No open sessions",
+                bg.length && !active
+                  ? "The game window closed. Start multi-instance mode to wait for Roblox to finish closing."
+                  : "Open Roblox to see your sessions here.",
+                bg.length && !active
+                  ? "Start multi-instance mode"
+                  : "View accounts",
+                bg.length && !active ? mode : () => go(1),
               )
             ) : (
               <div className="cards">
