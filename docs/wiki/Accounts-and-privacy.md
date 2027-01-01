@@ -19,7 +19,7 @@ Between launches, LuneStack reads up to the last 1 MiB of recent Roblox player l
 
 **Session alerts** is optional. It reads local player logs for the lifetime of each open player, up to 16 MiB per file per poll. It compares the first and latest connected user IDs in memory. Turning alerts off clears the monitor cache. The dashboard receives a window reference and alert type only.
 
-The separate **Anti-AFK** switch is off by default. When enabled, it checks up to 16 MiB at the end of recent player logs every ten minutes to identify active games. It works independently of the launch dialog setting.
+Optional [Anti-AFK](Troubleshooting.md#anti-afk) reads up to 16 MiB from the end of each matching player log to identify joined games. Background mode checks every ten minutes. Focus mode checks when enabled and every fifteen minutes. It checks for held keys and mouse buttons locally and keeps no input history.
 
 ## What stays on disk
 
