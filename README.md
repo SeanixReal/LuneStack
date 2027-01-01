@@ -24,7 +24,7 @@ Built-in profiles can [open Roblox automatically](docs/wiki/Launching-games.md#a
 
 Open [Logs](docs/wiki/Logs.md) to see recent activity for each player. Enable [Auto-reconnect](docs/wiki/Troubleshooting.md#auto-reconnect) for one retry after a network drop. Turn on [Session alerts](docs/wiki/Troubleshooting.md#session-alerts) to catch disconnects and account changes and recover the affected profile.
 
-**Sessions** also has an optional [Anti-AFK switch](docs/wiki/Troubleshooting.md#anti-afk). It starts off and only targets background games.
+In **Sessions**, [Anti-AFK](docs/wiki/Troubleshooting.md#anti-afk) can send Space in the background or briefly focus each game. Both switches start off.
 
 Use **Sessions** to rename, focus, tile or close all your windows. If you get error 276, leave the disconnected game and use [Recover](docs/wiki/Troubleshooting.md) to relaunch with the right profile.
 

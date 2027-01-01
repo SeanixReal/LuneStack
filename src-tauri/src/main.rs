@@ -1,6 +1,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod auto_open;
 mod desktop;
+mod focus;
 mod joins;
 mod library;
 mod monitor;
@@ -39,6 +40,7 @@ fn main() {
             set_mode,
             tile,
             control,
+            focus::focus_space,
             library,
             save_account,
             save_game,

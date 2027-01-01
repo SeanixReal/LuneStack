@@ -67,10 +67,17 @@ Extract the full ZIP to a new folder and check the [WebView2 Runtime](https://de
 
 ## Anti-AFK
 
-In **Sessions**, turn on **Anti-AFK** to request one Space press every ten minutes in each eligible background game. Space can make your character jump or trigger another game action. Check the rules of the experience before using it. The switch resets on app restart. Launch queues suspend the timer.
+Under **Sessions**, turn on **Anti-AFK**. Choose how to send Space.
 
-The counter reports Windows messages sent. Roblox can ignore them. The app skips the foreground window, players with child windows and sessions without a recent confirmed join in their log. A zero count means no messages were sent.
+- **Background** sends a message every 10 minutes to eligible background games without changing focus.
+- **Focus mode** runs immediately and every 15 minutes. It briefly activates each eligible game, waits 50 ms, holds Space for 100 ms and waits another 50 ms before requesting your previous window back. Expect about a second of switching for five games. Minimized games are skipped in this mode.
 
-This cannot handle verification, prevent automatic teleports or restore an account after a switch.
+![Focus mode in Sessions](../focus-mode.png)
+
+Both modes pause during launch queues and skip players with child windows or no recent confirmed join. Turning off Anti-AFK also resets Focus mode. Both switches reset when you exit.
+
+Windows may refuse to change focus. If you switch away during a press, the app releases Space and stops the cycle. Space can trigger a game action or type into an open chat. Disable Focus mode when interruptions would matter.
+
+**Last check** counts input sent to Windows. It cannot confirm Roblox accepted it or prevent verification prompts. Check the rules of your experience before enabling automation.
 
 [Wiki home](Home.md)
