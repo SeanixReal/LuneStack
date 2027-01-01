@@ -13,6 +13,7 @@ export type Session = Player & {
   alias: string;
   requestedBy?: string;
   manualLink?: boolean;
+  launchGame?: string;
 };
 export type Snapshot = {
   players: Player[];
@@ -37,13 +38,14 @@ export function markRequest(
   rows: Session[],
   player: Player,
   accountId: string,
+  launchGame?: string,
 ) {
   const updated = rows.some((r) => key(r) === key(player))
     ? rows
     : reconcile(rows, [...rows, player]);
   return updated.map((r) =>
     key(r) === key(player)
-      ? { ...r, requestedBy: accountId, manualLink: false }
+      ? { ...r, requestedBy: accountId, manualLink: false, launchGame }
       : r,
   );
 }
@@ -56,7 +58,13 @@ export function editSession(
   return rows.map((r) => {
     if (key(r) !== key(player)) return r;
     if (r.requestedBy === profileId) return { ...r, alias };
-    return { ...r, alias, requestedBy: profileId, manualLink: !!profileId };
+    return {
+      ...r,
+      alias,
+      launchGame: undefined,
+      requestedBy: profileId,
+      manualLink: !!profileId,
+    };
   });
 }
 export function existingRequest(
@@ -258,4 +266,31 @@ export function startQueue(
     cancelled = true;
     clearTimeout(t);
   };
+}
+
+export function retryTarget(
+  rows: Session[],
+  lib: Library,
+  previous: Set<string>,
+  current: Set<string>,
+) {
+  for (const row of rows) {
+    if (
+      !row.launchGame ||
+      row.manualLink ||
+      !previous.has(key(row)) ||
+      !current.has(key(row))
+    )
+      continue;
+    const account = lib.accounts.find(
+      (a) => a.id === row.requestedBy && a.embedded,
+    );
+    const game = lib.games.find((g) => g.id === row.launchGame);
+    if (
+      account &&
+      game &&
+      rows.filter((r) => r.requestedBy === account.id).length === 1
+    )
+      return { row, account, game };
+  }
 }

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import {
   editSession,
+  retryTarget,
   markRequest,
   recoveryTargets,
   closeForRecovery,
@@ -295,4 +296,30 @@ describe("Launch detection", () => {
       vi.useRealTimers();
     }
   });
+});
+
+it("only retries a unique built-in launch after two consecutive network loss checks", () => {
+  const player = { pid: 10, window: 40, minimized: false };
+  const rows = markRequest([], player, "0", "123");
+  const lib = { accounts, games: [{ id: "123", name: "Example" }] };
+  const loss = new Set(["10-40"]);
+  expect(retryTarget(rows, lib, loss, loss)?.game.id).toBe("123");
+  expect(retryTarget(rows, lib, new Set(), loss)).toBeUndefined();
+  expect(retryTarget(rows, lib, loss, new Set())).toBeUndefined();
+  expect(retryTarget(rows, { ...lib, games: [] }, loss, loss)).toBeUndefined();
+  expect(
+    retryTarget(
+      rows,
+      { ...lib, accounts: [{ ...accounts[0], embedded: false }] },
+      loss,
+      loss,
+    ),
+  ).toBeUndefined();
+  expect(retryTarget([...rows, ...rows], lib, loss, loss)).toBeUndefined();
+  expect(
+    retryTarget(editSession(rows, player, "", "1"), lib, loss, loss),
+  ).toBeUndefined();
+  expect(
+    retryTarget(markRequest([], player, "0"), lib, loss, loss),
+  ).toBeUndefined();
 });
