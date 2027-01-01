@@ -1,5 +1,15 @@
 # Troubleshooting
 
+## Auto-reconnect
+
+1. In **Games**, enable **Automatically open Roblox**. Start multi-instance mode.
+2. In **Sessions**, enable **Session alerts**, then **Auto-reconnect**. Both reset when you exit.
+3. Launch a saved game from a built-in profile in this dashboard.
+
+If Roblox shows a lost server connection on two consecutive checks ten seconds apart, LuneStack checks the log again, closes that window and reopens the original profile and game. It compares the new player’s user ID and place locally. This can put you in a different server. If the profile login changed, detection happens after launch. Check Roblox if the app reports a mismatch.
+
+Each manual launch gets one automatic retry. The app waits while a queue or dialog is open. It skips manual links, Edge, verification prompts, duplicate-account errors and windows it cannot match. A player that already closed needs a manual launch. To cancel a pending retry before the second check, switch off Auto-reconnect.
+
 ## Session alerts
 
 Turn on **Sessions → Session alerts** to check open players every ten seconds. This setting starts off each time you open LuneStack.
